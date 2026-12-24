@@ -2,6 +2,19 @@
 
 An Android phone app that is a remote for Android TV and Google TV. It speaks to the remote service every such TV has built in, so nothing is installed on the TV, and it needs no Google account.
 
+<table>
+  <tr>
+    <td align="center"><img src="images/remote.png" width="100%" alt="The remote with the arrow keys"><br>Arrow keys</td>
+    <td align="center"><img src="images/swipe-pad.png" width="100%" alt="The remote with the swipe pad"><br>Swipe pad</td>
+    <td align="center"><img src="images/keyboard.png" width="100%" alt="Typing into a text field of the TV"><br>Keyboard</td>
+    <td align="center"><img src="images/choose-tv.png" width="100%" alt="The list of TVs in the network"><br>Choosing a TV</td>
+    <td align="center"><img src="images/pairing.png" width="100%" alt="Entering the code the TV shows"><br>Pairing</td>
+  </tr>
+  <tr>
+    <td align="center" colspan="5"><img src="images/landscape.png" width="100%" alt="The remote in landscape"><br>Landscape</td>
+  </tr>
+</table>
+
 ### Features
 - Finds the TVs in the network, and connects to the last one on opening
 - Pairs once per TV, with the six characters it shows
