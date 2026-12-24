@@ -21,8 +21,8 @@ val keystoreProperties = Properties().apply {
 val hasReleaseKey = !keystoreProperties.isEmpty
 
 /*
- * One APK per ABI plus a universal one, as QLauncher builds them. x86_64 is for the emulators: those
- * of phones don't run 32-bit code anymore. The universal APK holds the two ARM ABIs only
+ * One APK per ABI plus a universal one. x86_64 is for the emulators: those of those don't
+ * run 32-bit code anymore. The universal APK holds the two ARM ABIs only
  * (ndk.abiFilters below).
  */
 val splitAbis = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
@@ -38,8 +38,8 @@ android {
         minSdk = 24
         // 37 would need the ACCESS_LOCAL_NETWORK permission, asked at run time, to reach the TV at all
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         // The content of the universal APK
         ndk {
