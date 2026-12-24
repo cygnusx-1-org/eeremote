@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.BuiltArtifactsLoader
+import com.android.build.api.variant.FilterConfiguration
 import java.util.Properties
 
 plugins {
@@ -17,6 +20,13 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKey = !keystoreProperties.isEmpty
 
+/*
+ * One APK per ABI plus a universal one, as QLauncher builds them. x86_64 is for the emulators: those
+ * of phones don't run 32-bit code anymore. The universal APK holds the two ARM ABIs only
+ * (ndk.abiFilters below).
+ */
+val splitAbis = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+
 android {
     namespace = "org.cygnusx1.eeremote"
     compileSdk {
@@ -30,6 +40,20 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // The content of the universal APK
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include(*splitAbis.toTypedArray())
+            isUniversalApk = true
+        }
     }
 
     signingConfigs {
@@ -91,4 +115,56 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+}
+
+/**
+ * Copies the release APKs to `build/outputs/release/EERemote_<versionName>_<abi>.apk` (`universal` for the one with both ARM
+ * ABIs), as QLauncher does with its own.
+ */
+abstract class ReleaseApkTask : DefaultTask() {
+    @get:InputFiles
+    abstract val apkFolder: DirectoryProperty
+
+    @get:Internal
+    abstract val loader: Property<BuiltArtifactsLoader>
+
+    @get:Input
+    abstract val versionName: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    /** Every copy by name, so the older versions' APKs in [outputDir] are never treated as outputs. */
+    @get:OutputFiles
+    abstract val apks: ConfigurableFileCollection
+
+    @TaskAction
+    fun copy() {
+        val built = loader.get().load(apkFolder.get()) ?: throw GradleException("No release APK in ${apkFolder.get()}")
+        val expected = apks.files
+        val copied = built.elements.map { element ->
+            val abi = element.filters.singleOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: "universal"
+            val target = outputDir.file("EERemote_${versionName.get()}_$abi.apk").get().asFile
+            if (target !in expected) throw GradleException("Unexpected release APK for $abi: ${element.outputFile}")
+            File(element.outputFile).copyTo(target, overwrite = true)
+        }
+        if (copied.toSet() != expected) throw GradleException("Release APKs missing: ${(expected - copied.toSet()).joinToString()}")
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val version = android.defaultConfig.versionName!!
+        val dir = layout.buildDirectory.dir("outputs/release")
+        val releaseApk = tasks.register<ReleaseApkTask>("releaseApk") {
+            group = "build"
+            description = "Copies the release APKs to build/outputs/release/EERemote_${version}_<abi>.apk."
+            apkFolder.set(variant.artifacts.get(SingleArtifact.APK))
+            loader.set(variant.artifacts.getBuiltArtifactsLoader())
+            versionName.set(version)
+            outputDir.set(dir)
+            apks.from((splitAbis + "universal").map { abi -> dir.map { it.file("EERemote_${version}_$abi.apk") } })
+        }
+        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(releaseApk) }
+    }
 }
