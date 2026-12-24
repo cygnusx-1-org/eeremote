@@ -1,6 +1,7 @@
 package org.cygnusx1.eeremote.ui
 
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import org.cygnusx1.eeremote.protocol.KeyAction
 
 const val DISABLED_ALPHA = 0.35f
+
+fun isVolumeKey(keyCode: Int) =
+    keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
 
 fun View.tick() {
     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)

@@ -27,7 +27,7 @@ class RemoteApplication : Application() {
             ),
             microphone = DeviceMicrophone(),
             loadIdentity = { ClientIdentity.load(File(noBackupFilesDir, "identity.p12"), "${Build.PRODUCT}/${Build.DEVICE}/${Build.MODEL}") },
-            tvs = networks::tvs,
+            tvs = networks::tvs, isInLocalNetwork = networks::isInOne,
         )
     }
 }

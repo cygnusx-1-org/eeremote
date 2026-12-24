@@ -26,6 +26,7 @@ import org.cygnusx1.eeremote.protocol.Feature
 import org.cygnusx1.eeremote.protocol.KeyAction
 import org.cygnusx1.eeremote.ui.RemoteTheme
 import org.cygnusx1.eeremote.ui.RemoteUi
+import org.cygnusx1.eeremote.ui.isVolumeKey
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as RemoteApplication
@@ -129,6 +130,5 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The phone's volume keys are the TV's while it's connected, and the phone's own otherwise. */
-    private fun isForTv(keyCode: Int) = app.controller.state.value.can(Feature.VOLUME) &&
-        (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
+    private fun isForTv(keyCode: Int) = isVolumeKey(keyCode) && app.controller.state.value.can(Feature.VOLUME)
 }

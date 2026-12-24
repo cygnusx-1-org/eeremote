@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** The whole remote, over real connections to a [FakeFireTv]. */
@@ -50,6 +51,9 @@ class FireTvTest {
         loadIdentity = { error("Not for a Fire TV") }, tvs = { network },
         fireTv = FireTvProtocol({ Socket() }, "Google Pixel", FireTvPorts(tv.wakePort, tv.voicePort), tv.certificate),
     )
+
+    @Before
+    fun open() = test { ui { onShown() } }
 
     @After
     fun close() {
@@ -94,6 +98,8 @@ class FireTvTest {
         val state = waitFor { it.can(Feature.VOLUME) }
         assertTrue(state.can(Feature.KEYS) && state.can(Feature.TEXT) && state.can(Feature.VOICE))
         assertFalse(state.can(Feature.FIND_REMOTE) || state.screenOn || state.muted)
+        // Play or pause, and Menu, but not Rewind, which it has no request for
+        assertEquals(listOf(true, true, false), listOf(85, 82, 89).map(state::takes))
         ui {
             key(19, KeyAction.Down)
             key(19, KeyAction.Up)
@@ -227,7 +233,7 @@ class FireTvTest {
     fun `asks for a new code when the TV forgot the phone, once the app is there`() = test {
         pair()
         ui {
-            onControlsShown()
+            onControlsShown(Controls.Notification)
             onHidden()
         }
         tv.forget()

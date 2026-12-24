@@ -22,12 +22,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.cygnusx1.eeremote.R
 import org.cygnusx1.eeremote.RemoteApplication
+import org.cygnusx1.eeremote.remote.Controls
 import org.cygnusx1.eeremote.remote.Link
 import org.cygnusx1.eeremote.remote.RemoteState
 import org.cygnusx1.eeremote.remote.Voice
-import org.cygnusx1.eeremote.ui.text
 
 /**
  * Keeps the TV connected without the app on the screen, for the keys in the [ControlsNotification].
@@ -102,16 +101,16 @@ class ControlsService : Service() {
         this.scope = null
         scope.cancel()
         unregisterReceiver(screenReceiver)
-        app.controller.onControlsHidden()
+        app.controller.onControlsHidden(Controls.Notification)
     }
 
     private fun onScreen(on: Boolean) {
         screenOn.value = on
         when {
-            !on -> app.controller.onControlsHidden()
+            !on -> app.controller.onControlsHidden(Controls.Notification)
             // Switched off in the phone's settings meanwhile
             !ControlsNotification.isAllowed(this) -> close()
-            else -> app.controller.onControlsShown()
+            else -> app.controller.onControlsShown(Controls.Notification)
         }
     }
 
@@ -133,8 +132,7 @@ class ControlsService : Service() {
                     // Connecting takes a moment each time the screen goes on, which isn't worth a flicker
                     delay(CONNECTS_WITHIN)
                     tv = tv.copy(tv = state.tv)
-                    val failure = (link as? Link.Connecting)?.failure
-                    show(getString(R.string.connecting) + failure?.let { " " + getString(it.reason.text, it.host) }.orEmpty())
+                    show(troubleWith(link))
                 }
             }
         }
@@ -167,8 +165,6 @@ class ControlsService : Service() {
         private const val ACTION_CLOSE = "close"
         private const val EXTRA_KEY_CODE = "key_code"
         private const val NOTIFICATION = 1
-        private const val SETTLES_WITHIN = 150L
-        private const val CONNECTS_WITHIN = 1_000L
 
         /** In seconds */
         private const val GIVES_UP_AFTER = 60

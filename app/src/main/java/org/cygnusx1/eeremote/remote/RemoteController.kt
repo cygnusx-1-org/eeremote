@@ -12,8 +12,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +41,7 @@ import org.cygnusx1.eeremote.protocol.TvKind
 import org.cygnusx1.eeremote.protocol.TvMessage
 import org.cygnusx1.eeremote.protocol.TvProtocol
 import org.cygnusx1.eeremote.protocol.WrongCodeException
+import org.cygnusx1.eeremote.protocol.firetv.FireTvKey
 import org.cygnusx1.eeremote.protocol.firetv.FireTvProtocol
 
 sealed interface Link {
@@ -70,17 +75,26 @@ data class RemoteState(
     val connected get() = link == Link.On
 
     fun can(feature: Int) = connected && features and feature != 0
+
+    /** Whether the TV takes this key. An Android TV takes them all, a Fire TV has requests for some only. */
+    fun takes(keyCode: Int) = can(Feature.KEYS) && (tv?.kind != TvKind.FireTv || FireTvKey.of(keyCode) != null)
 }
+
+/** What has the remote's keys outside the app. */
+enum class Controls { Notification, Tile }
 
 /**
  * The remote: keeps the connection to the chosen TV and sends what the user does.
  *
  * Everything runs on [scope]'s dispatcher, which has to be one thread (the main one, in the app). Only the network and the
  * microphone have threads of their own.
+ *
+ * @param isInLocalNetwork whether the phone has a network that a TV could be in. Without one, every failure is put down to that.
  */
 class RemoteController(
     private val scope: CoroutineScope, private val store: TvStore, private val sockets: SocketMaker, private val device: DeviceInfo,
     private val microphone: Microphone, private val loadIdentity: () -> ClientIdentity, private val tvs: () -> Flow<List<FoundTv>>,
+    private val isInLocalNetwork: () -> Boolean = { true },
     private val fireTv: TvProtocol = FireTvProtocol(sockets, phoneName = "${device.maker} ${device.model}", tvs = tvs),
 ) {
     private val mutableState = MutableStateFlow(RemoteState())
@@ -93,9 +107,15 @@ class RemoteController(
     private var typedCode: CompletableDeferred<String>? = null
     private var voice: Job? = null
     private val text = TextSync(::send)
-    private val appHidden = MutableStateFlow(false)
-    private var controlsShown = false
+    private var catchingUp: Job? = null
+
+    /** Until the app says otherwise: the phone may have started it for the tile alone. */
+    private val appHidden = MutableStateFlow(true)
+    private val controlsShown = mutableSetOf<Controls>()
     private var early = emptyList<EarlyPress>()
+
+    /** Whether someone wants the TV right now, so that the next try comes without a pause before it. */
+    private val hurried = MutableStateFlow(false)
 
     private class EarlyPress(val keyCode: Int, val feature: Int, val time: Long) {
         val lapsed get() = System.nanoTime() - time > EARLY_PRESS_LASTS
@@ -111,29 +131,34 @@ class RemoteController(
     fun onHidden() {
         stopVoice()
         appHidden.value = true
-        if (!controlsShown) leaveSoon()
+        leaveUnlessNeeded()
     }
 
-    /** The controls outside the app can be used. They need the connection as much as the app does. */
-    fun onControlsShown() {
-        controlsShown = true
+    /** These controls can be used. They need the connection as much as the app does. */
+    fun onControlsShown(controls: Controls) {
+        controlsShown += controls
         stay()
     }
 
-    fun onControlsHidden() {
-        controlsShown = false
-        if (appHidden.value) leaveSoon()
+    fun onControlsHidden(controls: Controls) {
+        controlsShown -= controls
+        leaveUnlessNeeded()
     }
 
     private fun stay() {
         leaving?.cancel()
         leaving = null
         val tv = store.lastTv
-        if (session == null && tv != null) start(tv)
+        if (session != null) hurry() else if (tv != null) start(tv)
+    }
+
+    private fun hurry() {
+        if (!state.value.connected) hurried.value = true
     }
 
     /** The connection stays a little, for a turned phone or a quick look elsewhere. */
-    private fun leaveSoon() {
+    private fun leaveUnlessNeeded() {
+        if (!appHidden.value || controlsShown.isNotEmpty()) return
         leaving?.cancel()
         leaving = scope.launch {
             delay(STAY_CONNECTED)
@@ -163,10 +188,7 @@ class RemoteController(
 
     fun key(keyCode: Int, action: KeyAction) {
         send(PhoneMessage.Key(keyCode, action))
-        if (action != KeyAction.Up) {
-            text.onKey()
-            showField()
-        }
+        if (action != KeyAction.Up) syncText { onKey() }
     }
 
     /**
@@ -176,15 +198,13 @@ class RemoteController(
     fun press(keyCode: Int, feature: Int) {
         if (!state.value.connected) {
             early = early.filterNot { it.lapsed } + EarlyPress(keyCode, feature, System.nanoTime())
+            hurry()
         } else if (state.value.can(feature)) {
             key(keyCode, KeyAction.Press)
         }
     }
 
-    fun setText(newText: String) {
-        text.setText(newText)
-        showField()
-    }
+    fun setText(newText: String) = syncText { setText(newText) }
 
     fun setTyping(typing: Boolean) = mutableState.update { it.copy(typing = typing && it.field != null) }
 
@@ -239,6 +259,7 @@ class RemoteController(
                     if (message == TvMessage.SetActive) {
                         failures = 0
                         turnedDown = 0
+                        hurried.value = false
                     }
                     onMessage(message)
                 }
@@ -273,7 +294,8 @@ class RemoteController(
                 turnedDown = if (e is TurnedDownException) turnedDown + 1 else 0
                 // After a pairing that didn't come about, the old one gets its chance again
                 pairing = if (turnedDown == TURNED_DOWN_MEANS_FORGOTTEN) null else store.pairingOf(tv)
-                val failure = Failure.of(e, tv.host)
+                // Asked only now: a phone that is the TV's hotspot is in none either, and may well reach it
+                val failure = if (isInLocalNetwork()) Failure.of(e, tv.host) else Failure(Failure.Reason.NotOnWifi, tv.host)
                 mutableState.update { it.copy(link = Link.Connecting(failure)) }
                 tv = waitForNextTry(tv, failures++)
             }
@@ -299,10 +321,17 @@ class RemoteController(
         }
     }
 
-    /** Waits longer after each failure. A TV that shows up under another address meanwhile is tried there at once. */
+    /**
+     * Waits longer after each failure, unless someone wants the TV right now. A TV that shows up under another address meanwhile
+     * is tried there at once.
+     */
     private suspend fun waitForNextTry(tv: FoundTv, failures: Int): FoundTv {
         val pause = (FIRST_PAUSE shl failures.coerceAtMost(10)).coerceAtMost(LONGEST_PAUSE)
-        return withTimeoutOrNull(pause) { find(tv) { it != tv } }?.let(::moveTo) ?: tv
+        val moved = withTimeoutOrNull(pause) {
+            merge(flow<FoundTv?> { emit(find(tv) { it != tv }) }, hurried.filter { it }.map { null }).first()
+        }
+        hurried.value = false
+        return moved?.let(::moveTo) ?: tv
     }
 
     /** Searches the network for the TV by its name for as long as it takes. */
@@ -326,18 +355,9 @@ class RemoteController(
             }
             is TvMessage.ScreenOn -> mutableState.update { it.copy(screenOn = message.on) }
             is TvMessage.Volume -> mutableState.update { it.copy(muted = message.muted) }
-            is TvMessage.FieldFocused -> {
-                text.onFieldFocused(message)
-                showField()
-            }
-            TvMessage.FieldLeft -> {
-                text.clear()
-                showField()
-            }
-            is TvMessage.TextChanged -> {
-                text.onTextChanged(message)
-                showField()
-            }
+            is TvMessage.FieldFocused -> syncText { onFieldFocused(message) }
+            TvMessage.FieldLeft -> syncText { clear() }
+            is TvMessage.TextChanged -> syncText { onTextChanged(message) }
             is TvMessage.VoiceRequested -> onVoiceRequested(message.session)
             is TvMessage.VoiceStopped -> stopVoice()
             is TvMessage.Ping, is TvMessage.Other -> Unit
@@ -378,7 +398,7 @@ class RemoteController(
     private fun onConnectionEnded() {
         stopVoice()
         connection = null
-        text.clear()
+        syncText { clear() }
         mutableState.update { it.copy(features = 0, screenOn = true, muted = false, field = null, typing = false) }
     }
 
@@ -391,10 +411,19 @@ class RemoteController(
 
     private fun setVoice(voice: Voice) = mutableState.update { it.copy(voice = voice) }
 
-    private fun showField() = mutableState.update {
-        val field = text.field
-        val typing = if (field?.number == it.field?.number) it.typing else field?.known == true
-        it.copy(field = field, typing = typing)
+    /** Every [change] of the text shows, and gives the TV its time to tell the text back anew. */
+    private fun syncText(change: TextSync.() -> Unit) {
+        text.change()
+        mutableState.update {
+            val field = text.field
+            val typing = if (field?.number == it.field?.number) it.typing else field?.known == true
+            it.copy(field = field, typing = typing)
+        }
+        catchingUp?.cancel()
+        catchingUp = if (!text.isWaiting) null else scope.launch {
+            delay(TV_TELLS_WITHIN)
+            syncText { catchUp() }
+        }
     }
 
     private fun send(message: PhoneMessage) {
@@ -405,6 +434,9 @@ class RemoteController(
         const val KEYCODE_SEARCH = 84
         const val TURNED_DOWN_MEANS_FORGOTTEN = 3
         const val STAY_CONNECTED = 5_000L
+
+        /** Longer than any TV takes: a change sent twice before the first one is there would be in the text twice. */
+        const val TV_TELLS_WITHIN = 1_500L
         const val EARLY_PRESS_LASTS = 3_000_000_000L
         const val VOICE_TIMEOUT = 5_000L
         const val FIND_TIMEOUT = 5_000L

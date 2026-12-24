@@ -21,20 +21,54 @@ data class TvField(
  *
  * Every change sends the whole text, so autocorrection and swiped words arrive as they are. The TV tells the text back after
  * each change, late when one types fast. Those echoes are recognized by [sent] and don't touch the phone's text.
+ *
+ * Some TVs drop a change that has an older number than their text, so of a word typed fast only the first letters arrive. The
+ * phone [isBehind] then, and has to [catchUp] once the TV has had the time to tell all it has to.
  */
 class TextSync(private val send: (PhoneMessage) -> Unit) {
     var field: TvField? = null
         private set
     private var fieldId = 0
     private var textId = 0
-    private val sent = ArrayDeque<String>()
+    private val sent = ArrayDeque<Edit>()
+
+    /** What the TV has said last that its text is. */
+    private var told = ""
+
+    /** The number of the TV's text that the last change was made for. */
+    private var sentFor = 0
+
+    /** This TV has taken a change with an older number, so it drops none. It gets nothing twice: a late one would double the text. */
+    private var takesOld = false
+    private var resent = 0
+    private var actionWaits = false
+
+    /** @param textId of the TV's text it was made for */
+    private class Edit(val text: String, val textId: Int)
+
+    /**
+     * The TV may have dropped the last change: it has another text, with a newer number than the change had. A Fire TV has no
+     * numbers and doesn't tell its text.
+     */
+    val isBehind get() = !takesOld && sentFor < textId && field.let { it != null && it.known && it.text != told }
+
+    /** Whether there's something to [catchUp] with once neither side has changed anything for a while. */
+    val isWaiting get() = isBehind || actionWaits
 
     /** The connection ended, or nothing on the TV takes text anymore. */
     fun clear() {
         field = null
         fieldId = 0
         textId = 0
+        takesOld = false
+        forget()
+    }
+
+    /** What was typed until now is of no matter anymore. */
+    private fun forget() {
         sent.clear()
+        resent = 0
+        actionWaits = false
     }
 
     fun onFieldFocused(message: TvMessage.FieldFocused) {
@@ -43,16 +77,20 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
             // Said again for the same field, e.g. after its text changed: not a reason to open a keyboard the user has closed
             val same = current?.takeIf { it.known && message.fieldId == fieldId }
             fieldId = message.fieldId
-            textId = message.textId
-            if (same != null && isEcho(message.text)) return
-            sent.clear()
-            field = TvField(
-                same?.number ?: nextNumber(), known = true, message.text, (same?.tvEdits ?: 0) + 1, message.hint, message.inputType, message.imeOptions,
-            )
+            if (same == null) forget()
+            val isEcho = onTold(message.textId, message.text)
+            if (same == null || !isEcho) {
+                sent.clear()
+                field = TvField(
+                    same?.number ?: nextNumber(), known = true, message.text, (same?.tvEdits ?: 0) + 1, message.hint, message.inputType,
+                    message.imeOptions,
+                )
+            }
+            if (actionWaits) performAction()
         } else {
             fieldId = 0
             textId = 0
-            sent.clear()
+            forget()
             field = when {
                 message.packageName in WITHOUT_TEXT -> null
                 current != null && !current.known -> current.emptied()
@@ -64,11 +102,40 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
     fun onTextChanged(message: TvMessage.TextChanged) {
         val current = field ?: return
         if (!current.known) return
-        textId = message.textId
-        if (!isEcho(message.text)) {
-            sent.clear()
-            field = current.copy(text = message.text, tvEdits = current.tvEdits + 1)
+        if (!onTold(message.textId, message.text)) follow(current)
+        if (actionWaits) performAction()
+    }
+
+    /** The TV's text becomes the phone's. */
+    private fun follow(current: TvField) {
+        sent.clear()
+        field = current.copy(text = told, tvEdits = current.tvEdits + 1)
+    }
+
+    /**
+     * To be called when the phone [isWaiting] and neither side has changed anything for a while: sends the text once more, now
+     * with the number the TV has for its own. A TV that still keeps another one has its way after a few times, e.g. where a
+     * field takes no more characters.
+     */
+    fun catchUp() {
+        val current = field ?: return
+        if (isBehind && resent < MAX_RESENT) {
+            resent++
+            // Told again, the old one isn't a change made on the TV
+            sent.addFirst(Edit(told, textId))
+            replace(told.length, current.text)
+        } else {
+            if (isBehind) follow(current)
+            if (actionWaits) performAction()
         }
+    }
+
+    private fun replace(oldLength: Int, text: String) {
+        send(PhoneMessage.ReplaceText(fieldId, textId, oldLength, text))
+        sentFor = textId
+        sent.addLast(Edit(text, textId))
+        // A TV that doesn't tell the text back would make this grow without end
+        while (sent.size > MAX_SENT) sent.removeFirst()
     }
 
     /** The user typed: [text] is all of the field's text now. */
@@ -76,11 +143,9 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
         val current = field ?: return
         val old = current.text
         if (text == old) return
+        resent = 0
         if (current.known) {
-            send(PhoneMessage.ReplaceText(fieldId, textId, old.length, text))
-            sent.addLast(text)
-            // A TV that doesn't tell the text back would make this grow without end
-            if (sent.size > MAX_SENT) sent.removeFirst()
+            replace(old.length, text)
         } else {
             val same = old.commonPrefixWith(text).length
             // One per character as the TV sees them: an emoji is two in a String
@@ -90,9 +155,11 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
         field = current.copy(text = text)
     }
 
+    /** The field's own action, e.g. Search. It waits until the TV has all of the text. */
     fun performAction() {
         val current = field ?: return
-        send(PhoneMessage.EditorAction(fieldId, textId, current.imeOptions and IME_MASK_ACTION))
+        actionWaits = isBehind
+        if (!actionWaits) send(PhoneMessage.EditorAction(fieldId, textId, current.imeOptions and IME_MASK_ACTION))
     }
 
     /** A key of the remote moved the TV's focus, so what was typed for an unknown field isn't in front of its cursor anymore. */
@@ -103,10 +170,14 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
 
     private fun TvField.emptied() = if (text.isEmpty()) this else copy(text = "", tvEdits = tvEdits + 1)
 
-    private fun isEcho(text: String): Boolean {
-        val index = sent.indexOf(text)
-        if (index < 0) return text == field?.text
-        repeat(index + 1) { sent.removeFirst() }
+    /** The TV says what its text is now. @return whether that's only what was typed here */
+    private fun onTold(newTextId: Int, text: String): Boolean {
+        val echoed = sent.filter { it.text == text }
+        if (text != told && echoed.isNotEmpty() && echoed.all { it.textId < textId }) takesOld = true
+        told = text
+        textId = newTextId
+        if (echoed.isEmpty()) return text == field?.text
+        while (sent.removeFirst().text != text) Unit
         return true
     }
 
@@ -116,6 +187,7 @@ class TextSync(private val send: (PhoneMessage) -> Unit) {
 
     private companion object {
         const val MAX_SENT = 100
+        const val MAX_RESENT = 3
         const val IME_MASK_ACTION = 0xFF
 
         /** Launchers, stores and players that never have a field when they don't tell about one, as Google's remote has them. */

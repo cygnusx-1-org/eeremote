@@ -24,6 +24,7 @@ import org.cygnusx1.eeremote.protocol.Feature
 import org.cygnusx1.eeremote.protocol.FoundTv
 import org.cygnusx1.eeremote.protocol.KeyAction
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,7 +40,7 @@ class RemoteControllerTest {
     private val scope = CoroutineScope(SupervisorJob() + main)
     private val controller = newController()
 
-    private fun newController() = RemoteController(
+    private fun newController(isInLocalNetwork: () -> Boolean = { true }) = RemoteController(
         scope, store, { Socket() }, DeviceInfo("Pixel", "Google", "16", "org.cygnusx1.eeremote", "1"),
         microphone = {
             flow {
@@ -47,8 +48,11 @@ class RemoteControllerTest {
                 awaitCancellation()
             }
         },
-        loadIdentity = { IDENTITY }, tvs = { network },
+        loadIdentity = { IDENTITY }, tvs = { network }, isInLocalNetwork = isInLocalNetwork,
     )
+
+    @Before
+    fun open() = test { ui { onShown() } }
 
     @After
     fun close() {
@@ -86,6 +90,7 @@ class RemoteControllerTest {
         pair()
         assertEquals(found, store.lastTv)
         assertTrue(controller.state.value.can(Feature.FIND_REMOTE))
+        assertTrue(controller.state.value.takes(89))
         ui {
             key(19, KeyAction.Down)
             key(19, KeyAction.Up)
@@ -188,6 +193,27 @@ class RemoteControllerTest {
     }
 
     @Test
+    fun `puts it down to the phone when that's in no local network`() = test {
+        val away = newController(isInLocalNetwork = { false })
+        val nobody = found.copy(name = "Nobody", port = FakeTv(0, false).use { it.port })
+        withContext(main) {
+            away.onShown()
+            away.connect(nobody)
+        }
+        val failure = away.state.mapNotNull { (it.link as? Link.Connecting)?.failure }.first()
+        assertEquals(Failure(Failure.Reason.NotOnWifi, "127.0.0.1"), failure)
+    }
+
+    @Test
+    fun `a TV that can be reached is, whatever the phone says about its network`() = test {
+        val hotspot = newController(isInLocalNetwork = { false })
+        pair()
+        ui { disconnect() }
+        withContext(main) { hotspot.connect(found) }
+        hotspot.state.first { it.connected }
+    }
+
+    @Test
     fun `reconnects to the last TV when the app is shown`() = test {
         pair()
         ui { onHidden() }
@@ -207,23 +233,64 @@ class RemoteControllerTest {
     fun `stays connected for the controls outside the app, until they go too`() = test {
         pair()
         ui {
-            onControlsShown()
+            onControlsShown(Controls.Notification)
             onHidden()
         }
         delay(5_500)
         assertTrue(controller.state.value.connected)
         ui { press(85, Feature.KEYS) }
         assertEquals("key 85 3", received())
-        ui { onControlsHidden() }
+        ui { onControlsHidden(Controls.Notification) }
         waitFor { it.link == Link.Off() }
         assertEquals(found, store.lastTv)
     }
 
     @Test
+    fun `stays connected for the notification when the tile goes`() = test {
+        pair()
+        ui {
+            onControlsShown(Controls.Notification)
+            onControlsShown(Controls.Tile)
+            onHidden()
+            onControlsHidden(Controls.Tile)
+        }
+        delay(5_500)
+        assertTrue(controller.state.value.connected)
+        ui { onControlsHidden(Controls.Notification) }
+        waitFor { it.link == Link.Off() }
+    }
+
+    @Test
+    fun `the tile's key works without the app ever having been open`() = test {
+        pair()
+        ui { disconnect() }
+        store.lastTv = found
+        val started = newController()
+        withContext(main) {
+            started.onControlsShown(Controls.Tile)
+            started.press(26, Feature.KEYS)
+        }
+        while (received() != "active ${Feature.USED}") Unit
+        assertEquals("key 26 3", received())
+        withContext(main) { started.onControlsHidden(Controls.Tile) }
+        started.state.first { it.link == Link.Off() }
+    }
+
+    @Test
+    fun `the tile doesn't put a code on the TV`() = test {
+        store.lastTv = found
+        val started = newController()
+        withContext(main) { started.onControlsShown(Controls.Tile) }
+        delay(1_000)
+        assertEquals(Link.Connecting(), started.state.value.link)
+        assertTrue(tv.codes.isEmpty())
+    }
+
+    @Test
     fun `the app stays connected when the controls go`() = test {
         pair()
-        ui { onControlsShown() }
-        ui { onControlsHidden() }
+        ui { onControlsShown(Controls.Notification) }
+        ui { onControlsHidden(Controls.Notification) }
         delay(5_500)
         assertTrue(controller.state.value.connected)
     }
@@ -267,7 +334,7 @@ class RemoteControllerTest {
         store.lastTv = found
         ui {
             onHidden()
-            onControlsShown()
+            onControlsShown(Controls.Notification)
         }
         delay(1_000)
         assertEquals(Link.Connecting(), controller.state.value.link)
@@ -293,6 +360,20 @@ class RemoteControllerTest {
         waitFor { it.field?.text == "electric eels" }
         tv.focusUnknown("com.google.android.apps.tv.launcherx")
         waitFor { it.field == null && !it.typing }
+    }
+
+    @Test
+    fun `sends again what the TV dropped, and only then searches for it`() = test {
+        pair()
+        tv.strict = true
+        tv.focusField(1, "Search", "")
+        waitFor { it.field != null }
+        ui { for (length in 1..4) setText("kodi".take(length)) }
+        assertEquals(listOf("text k", "dropped", "dropped", "dropped"), List(4) { received() })
+        delay(200)
+        ui { performTextAction() }
+        assertEquals(listOf("text kodi", "action 3"), List(2) { received() })
+        assertEquals("kodi", controller.state.value.field?.text)
     }
 
     @Test

@@ -7,7 +7,8 @@ import javax.net.ssl.SSLException
 
 /** Why a connection failed, and with which address. */
 data class Failure(val reason: Reason, val host: String) {
-    enum class Reason { TimedOut, Refused, Unreachable, TlsFailed, Broken }
+    /** [NotOnWifi] is the phone's own trouble: it's in no local network at all. The others are the connection's. */
+    enum class Reason { NotOnWifi, TimedOut, Refused, Unreachable, TlsFailed, Broken }
 
     companion object {
         fun of(error: Throwable, host: String): Failure {

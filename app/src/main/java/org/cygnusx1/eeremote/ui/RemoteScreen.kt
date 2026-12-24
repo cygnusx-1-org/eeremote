@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +77,7 @@ import org.cygnusx1.eeremote.remote.TvStore
 import org.cygnusx1.eeremote.remote.Voice
 
 /** Neither the pad nor the rows of buttons get any wider. */
-private val MAX_WIDTH = 560.dp
+internal val MAX_WIDTH = 560.dp
 
 /** A window as wide as this has more room around everything in landscape. */
 private val ROOMY_WIDTH = 840.dp
@@ -98,6 +99,9 @@ fun RemoteScreen(
 ) {
     var swipePad by rememberSaveable { mutableStateOf(store.swipePad) }
     var findingRemote by rememberSaveable { mutableStateOf(false) }
+    var moreKeys by rememberSaveable { mutableStateOf(false) }
+    // Opened by a field that got the focus, the keyboard takes over
+    LaunchedEffect(state.typing) { if (state.typing) moreKeys = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         val landscape = maxWidth > maxHeight
@@ -111,16 +115,18 @@ fun RemoteScreen(
                 onControls = onControls,
                 onPower = { controller.key(KeyEvent.KEYCODE_POWER, it) },
                 onOpenKeyboard = { controller.setTyping(true) },
+                onMoreKeys = { moreKeys = true },
             )
             val field = state.field
             if (field != null && state.typing) {
                 BackHandler { controller.setTyping(false) }
                 TypingPane(field, onText = controller::setText, onAction = controller::performTextAction, onClose = { controller.setTyping(false) })
             } else {
-                Controls(state, controller, swipePad, landscape)
+                Controls(state, controller, swipePad, landscape, onMoreKeys = { moreKeys = true })
             }
         }
     }
+    if (moreKeys && !state.typing) MoreKeysSheet(state, onKey = controller::key, onClose = { moreKeys = false })
     if (findingRemote) {
         // A Fire TV doesn't say how long its remote rings, and can't make it stop
         FindRemoteDialog(timed = state.tv?.kind != TvKind.FireTv, onSound = controller::findRemote, onClose = { findingRemote = false })
@@ -129,20 +135,22 @@ fun RemoteScreen(
 
 /** All of them get smaller where there's too little room, instead of squeezing the last ones. */
 @Composable
-private fun Controls(state: RemoteState, controller: RemoteController, swipePad: Boolean, landscape: Boolean) {
+private fun Controls(state: RemoteState, controller: RemoteController, swipePad: Boolean, landscape: Boolean, onMoreKeys: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val roomy = LocalWindowInfo.current.containerDpSize.width >= ROOMY_WIDTH && maxWidth >= LEAST_ROOMY
         val least = if (landscape) LEAST_LANDSCAPE else LEAST_PORTRAIT
         val scale = minOf(maxWidth / least.width, maxHeight / least.height)
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides if (scale < 1) Density(density.density * scale, density.fontScale) else density) {
-            PlacedControls(state, controller, swipePad, landscape, roomy)
+            PlacedControls(state, controller, swipePad, landscape, roomy, onMoreKeys)
         }
     }
 }
 
 @Composable
-private fun PlacedControls(state: RemoteState, controller: RemoteController, swipePad: Boolean, landscape: Boolean, roomy: Boolean) {
+private fun PlacedControls(
+    state: RemoteState, controller: RemoteController, swipePad: Boolean, landscape: Boolean, roomy: Boolean, onMoreKeys: () -> Unit,
+) {
     if (landscape) {
         Row(
             Modifier.fillMaxSize().padding(top = if (roomy) 24.dp else 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -157,7 +165,11 @@ private fun PlacedControls(state: RemoteState, controller: RemoteController, swi
         }
     } else {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            StatusLine(state, onOpenKeyboard = { controller.setTyping(true) }, Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 24.dp))
+            // The button is under the Power key, and the line stays in the middle
+            Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                StatusLine(state, onOpenKeyboard = { controller.setTyping(true) }, Modifier.fillMaxWidth().padding(horizontal = 48.dp))
+                MoreKeysButton(state, onMoreKeys, Modifier.align(Alignment.CenterEnd))
+            }
             Pad(state, controller, swipePad, Modifier.weight(1f).padding(start = 32.dp, end = 32.dp, bottom = 8.dp))
             Buttons(state, controller, rowGap = 24.dp, Modifier.padding(horizontal = 24.dp))
             Spacer(Modifier.height(16.dp))
@@ -165,11 +177,12 @@ private fun PlacedControls(state: RemoteState, controller: RemoteController, swi
     }
 }
 
-/** In landscape it also has the status line, in the middle over the buttons. */
+/** In landscape it also has the status line, in the middle over the buttons, and the way to the other keys. */
 @Composable
 private fun TopBar(
     state: RemoteState, swipePad: Boolean, controls: Boolean, landscape: Boolean, onChooseTv: () -> Unit, onDisconnect: () -> Unit,
     onFindRemote: () -> Unit, onSwipePad: (Boolean) -> Unit, onControls: (Boolean) -> Unit, onPower: (KeyAction) -> Unit, onOpenKeyboard: () -> Unit,
+    onMoreKeys: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -226,7 +239,7 @@ private fun TopBar(
         }
         if (landscape) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(48.dp))
+                MoreKeysButton(state, onMoreKeys, Modifier.padding(horizontal = 4.dp))
                 StatusLine(state, onOpenKeyboard, Modifier.weight(1f))
                 Spacer(Modifier.width(4.dp))
                 power()
@@ -237,6 +250,11 @@ private fun TopBar(
         }
     }
 }
+
+@Composable
+private fun MoreKeysButton(state: RemoteState, onTap: () -> Unit, modifier: Modifier) = TapButton(
+    stringResource(R.string.more_keys), enabled = state.can(Feature.KEYS) && !state.typing, onTap, modifier.size(40.dp),
+) { Icon(painterResource(R.drawable.ic_more), contentDescription = null) }
 
 /** Why there's no connection, or the way to the keyboard. Its place is kept while there's neither. */
 @Composable
@@ -270,10 +288,11 @@ private fun StatusLine(state: RemoteState, onOpenKeyboard: () -> Unit, modifier:
     }
 }
 
-/** The text for it, which takes the host. */
+/** The text for it, which takes the host where that matters. */
 @get:StringRes
 val Failure.Reason.text: Int
     get() = when (this) {
+        Failure.Reason.NotOnWifi -> R.string.failed_not_on_wifi
         Failure.Reason.TimedOut -> R.string.failed_timed_out
         Failure.Reason.Refused -> R.string.failed_refused
         Failure.Reason.Unreachable -> R.string.failed_unreachable

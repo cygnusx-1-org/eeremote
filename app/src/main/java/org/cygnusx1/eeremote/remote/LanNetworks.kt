@@ -46,6 +46,12 @@ class LanNetworks(context: Context) : SocketMaker {
         }
     }
 
+    /** Whether the phone is in a local network, be it the TV's or not. */
+    fun isInOne() = localNetwork() != null
+
+    /** Whether Android keeps the app off the local network the phone is in, as it does with one that's in the background. */
+    fun isKeptOff() = isInOne() && connectivity.activeNetwork == null
+
     // Asking once is what's needed for a socket. The replacement only tells about changes, later.
     @Suppress("DEPRECATION")
     private fun localNetwork(): Network? = connectivity.allNetworks.firstOrNull { network ->

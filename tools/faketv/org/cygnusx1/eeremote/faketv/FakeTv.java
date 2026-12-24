@@ -44,8 +44,8 @@ import javax.net.ssl.X509ExtendedTrustManager;
  *
  * <p>On its own, on this computer: {@code java FakeTv.java [port]}. It prints the pairing code and everything it gets, and
  * takes these lines on its input: {@code field [hint]}, {@code password}, {@code unknown}, {@code nofield}, {@code text ...},
- * {@code voicestop}, {@code drop}, {@code unpair}, {@code screen on|off}, {@code features <bits>}. An emulator reaches it at
- * 10.0.2.2; {@code MdnsAnnounce} makes it show up there.
+ * {@code voicestop}, {@code drop}, {@code unpair}, {@code screen on|off}, {@code features <bits>}, {@code strict on|off}. An
+ * emulator reaches it at 10.0.2.2; {@code MdnsAnnounce} makes it show up there.
  */
 public class FakeTv implements Closeable {
     public static final int ALL_FEATURES = 2 | 4 | 8 | 16 | 32 | 64 | 512 | 2048;
@@ -58,6 +58,8 @@ public class FakeTv implements Closeable {
     public final int port;
     public volatile int features = ALL_FEATURES;
     public volatile boolean pings = true;
+    /** Whether it drops what was typed for an older text than it has, as some TVs do: "dropped". */
+    public volatile boolean strict;
     private final boolean mPrints;
     private final X509Certificate mCertificate;
     private final SSLServerSocket mRemoteServer;
@@ -91,6 +93,7 @@ public class FakeTv implements Closeable {
                 case "unpair" -> tv.unpair();
                 case "screen" -> tv.setScreenOn(rest.equals("on"));
                 case "features" -> tv.features = Integer.parseInt(rest);
+                case "strict" -> tv.strict = rest.equals("on");
                 default -> System.out.println("Unknown: " + words[0]);
             }
         }
@@ -259,6 +262,11 @@ public class FakeTv implements Closeable {
     }
 
     private synchronized void onEdit(List<Map.Entry<Integer, Object>> batch) throws IOException {
+        // Without a field's number it's for an app that told nothing, which has no text to number either
+        if (strict && get(batch, 1) != 0 && get(batch, 2) < mTextId) {
+            say("dropped");
+            return;
+        }
         for (Map.Entry<Integer, Object> field : batch) {
             if (field.getKey() != 3) {
                 continue;

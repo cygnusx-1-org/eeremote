@@ -15,8 +15,22 @@ import kotlin.math.roundToInt
 import org.cygnusx1.eeremote.MainActivity
 import org.cygnusx1.eeremote.R
 import org.cygnusx1.eeremote.protocol.Feature
+import org.cygnusx1.eeremote.remote.Link
 import org.cygnusx1.eeremote.remote.RemoteState
 import org.cygnusx1.eeremote.ui.DISABLED_ALPHA
+import org.cygnusx1.eeremote.ui.text
+
+/** How long the TV takes to tell the rest once it's connected, in milliseconds. */
+internal const val SETTLES_WITHIN = 150L
+
+/** How long it takes to connect at home, in milliseconds. Only after that there's trouble to be shown. */
+internal const val CONNECTS_WITHIN = 1_000L
+
+/** Why there's no connection, as the app says it. */
+internal fun Context.troubleWith(link: Link): String {
+    val failure = (link as? Link.Connecting)?.failure
+    return getString(R.string.connecting) + failure?.let { " " + getString(it.reason.text, it.host) }.orEmpty()
+}
 
 /** @param folded whether it's also in the notification as long as that isn't opened out */
 enum class ControlKey(@param:IdRes val view: Int, val keyCode: Int, val feature: Int, val folded: Boolean = false) {

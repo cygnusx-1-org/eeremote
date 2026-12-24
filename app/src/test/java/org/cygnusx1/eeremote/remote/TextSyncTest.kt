@@ -3,6 +3,7 @@ package org.cygnusx1.eeremote.remote
 import org.cygnusx1.eeremote.protocol.PhoneMessage
 import org.cygnusx1.eeremote.protocol.TvMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,6 +52,87 @@ class TextSyncTest {
         sent.clear()
         sync.setText("abd")
         assertSent(PhoneMessage.ReplaceText(1, 5, 2, "abd"))
+    }
+
+    @Test
+    fun `sends the text again when the TV dropped the end of it`() {
+        focus(fieldId = 4)
+        sync.setText("k")
+        sync.setText("ko")
+        sync.setText("kod")
+        // Nothing is known of the TV's text yet
+        assertFalse(sync.isBehind)
+        sync.onTextChanged(TvMessage.TextChanged(2, "k"))
+        assertTrue(sync.isBehind)
+        sent.clear()
+        sync.catchUp()
+        assertSent(PhoneMessage.ReplaceText(4, 2, 1, "kod"))
+        assertEquals("kod", sync.field?.text)
+        sync.onTextChanged(TvMessage.TextChanged(3, "kod"))
+        assertFalse(sync.isBehind)
+        sync.catchUp()
+        assertSent()
+    }
+
+    @Test
+    fun `a TV that keeps its own text has its way in the end`() {
+        focus()
+        sync.setText("k")
+        sync.setText("kodi")
+        sync.onTextChanged(TvMessage.TextChanged(2, "k"))
+        val edits = sync.field!!.tvEdits
+        sent.clear()
+        for (textId in 2..4) {
+            sync.catchUp()
+            assertSent(PhoneMessage.ReplaceText(1, textId, 1, "kodi"))
+            sync.onTextChanged(TvMessage.TextChanged(textId + 1, "k"))
+            assertEquals("kodi", sync.field?.text)
+        }
+        sync.catchUp()
+        assertSent()
+        assertEquals("k", sync.field?.text)
+        assertEquals(edits + 1, sync.field?.tvEdits)
+        assertFalse(sync.isBehind)
+    }
+
+    @Test
+    fun `a TV that never tells its text back gets nothing twice`() {
+        focus(textId = 0)
+        sync.setText("a")
+        sync.setText("ab")
+        assertFalse(sync.isBehind)
+        sent.clear()
+        sync.catchUp()
+        sync.performAction()
+        assertSent(PhoneMessage.EditorAction(1, 0, 3))
+    }
+
+    @Test
+    fun `the search waits for the whole text`() {
+        focus()
+        sync.setText("k")
+        sync.setText("ko")
+        sync.onTextChanged(TvMessage.TextChanged(2, "k"))
+        sent.clear()
+        sync.performAction()
+        assertSent()
+        sync.onTextChanged(TvMessage.TextChanged(3, "ko"))
+        assertSent(PhoneMessage.EditorAction(1, 3, 3))
+        sync.onTextChanged(TvMessage.TextChanged(4, "ko"))
+        assertSent()
+    }
+
+    @Test
+    fun `a search that waited isn't done in the next field`() {
+        focus()
+        sync.setText("k")
+        sync.setText("ko")
+        sync.onTextChanged(TvMessage.TextChanged(2, "k"))
+        sync.performAction()
+        sent.clear()
+        focus(fieldId = 2, textId = 3)
+        sync.onTextChanged(TvMessage.TextChanged(4, ""))
+        assertSent()
     }
 
     @Test

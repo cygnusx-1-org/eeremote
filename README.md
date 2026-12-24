@@ -19,8 +19,10 @@ An Android phone app that is a remote for Android TV, Google TV and Fire TV. It 
 - Finds the TVs in the network, and connects to the last one on opening
 - Pairs once per TV, with the code it shows
 - Arrow keys or a swipe pad, Back, Home, Power, volume and mute
+- Play/Pause, rewind, forward, previous, next, Menu, Settings and Input in a sheet over the remote
 - The phone's volume keys are the TV's while it's connected
 - The keys in a notification too, which also work on the lock screen without unlocking the phone
+- The TV's Power key as a tile for the phone's quick settings
 - Opens the keyboard when a text field gets the focus on the TV
 - Voice search with the phone's microphone, which is Alexa on a Fire TV
 - Plays the sound of the TV's own remote, where the TV can
@@ -38,6 +40,7 @@ Android 7.0 or above on the phone, and one of these in the same network:
 
 A Fire TV reports  less information than the others, and sleeps when nobody uses its remote service. So on a Fire TV:
 - Power and Mute don't light up, and a field's text on the TV doesn't show up on the phone. Typing replaces it.
+- Rewind, forward, previous, next, Settings and Input aren't available.
 - The first key after a sleep also wakes it, which takes a second and switches on the TV set. Power only wakes it then: press it again to switch the TV set off.
 - One in deep sleep, or without power, can't be woken by the phone.
 
@@ -70,7 +73,7 @@ Kotlin and Jetpack Compose (Material 3), without other libraries.
 - `protocol`: pairing, connection, messages and search, in plain Kotlin without Android. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes what goes over the network with an Android TV, and [docs/PROTOCOL-FIRETV.md](docs/PROTOCOL-FIRETV.md) with a Fire TV, which `protocol/firetv` is for.
 - `remote`: `RemoteController` keeps the connection and holds the state of the screen.
 - `ui`: the screens.
-- `controls`: the notification with the keys, and the service that keeps the TV connected for it while the phone's screen is on.
+- `controls`: the notification with the keys, the service that keeps the TV connected for it while the phone's screen is on, and the quick settings tile.
 
 ### Trying it without a TV
 [FakeTv](tools/faketv/org/cygnusx1/eeremote/faketv/FakeTv.java) is a TV's remote service on the computer. The unit tests run the whole remote against it, and against a [FakeFireTv](tools/faketv/org/cygnusx1/eeremote/faketv/FakeFireTv.java), which is only for them. On its own it prints the pairing code and what it gets, and takes commands that open text fields, end the connection and so on:
