@@ -36,9 +36,9 @@ Android 7.0 or above on the phone, and one of these in the same network:
 - a TV or box with Android TV or Google TV, which has Google's Android TV Remote Service
 - a Fire TV with Fire OS, which has Amazon's own. It was tried with a Fire TV Stick 4K Max of 2023 (Fire OS 8). Newer sticks with Vega OS, not being Android, are not supported. 
 
-A Fire TV tells less than the others, and rests when nobody uses its remote service. So on a Fire TV:
+A Fire TV reports  less information than the others, and sleeps when nobody uses its remote service. So on a Fire TV:
 - Power and Mute don't light up, and a field's text on the TV doesn't show up on the phone. Typing replaces it.
-- The first key after a rest also wakes it, which takes a second and switches on the TV set. Power only wakes it then: press it again to switch the TV set off.
+- The first key after a sleep also wakes it, which takes a second and switches on the TV set. Power only wakes it then: press it again to switch the TV set off.
 - One in deep sleep, or without power, can't be woken by the phone.
 
 ## Test hardware
