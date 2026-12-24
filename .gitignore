@@ -9,3 +9,10 @@ local.properties
 *.keystore
 keystore.properties
 /backup/
+
+changelog_override.txt
+
+.env
+
+.settings
+.claude

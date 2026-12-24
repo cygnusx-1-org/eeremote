@@ -31,8 +31,13 @@ Android 7.0 or above on the phone. The TV needs Google's Android TV Remote Servi
 ## Building
 ```sh
 ./gradlew assembleDebug
+./gradlew assembleRelease
 ./gradlew testDebugUnitTest
 ```
+`assembleRelease` puts the APKs in `app/build/outputs/release/`:
+- `EERemote_<version>_arm64-v8a.apk` for nearly every phone
+- `EERemote_<version>_armeabi-v7a.apk` for old 32-bit phones
+
 Release builds are signed with the key in `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), or with the debug key without that file.
 
 ## How it's made
