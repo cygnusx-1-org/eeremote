@@ -36,6 +36,13 @@ A Fire TV tells less than the others, and rests when nobody uses its remote serv
 - The first key after a rest also wakes it, which takes a second and switches on the TV set. Power only wakes it then: press it again to switch the TV set off.
 - One in deep sleep, or without power, can't be woken by the phone.
 
+## Test hardware
+- [Nvidia Shield Pro 2019](https://www.bestbuy.com/product/nvidia-shield-android-tv-pro-16gb-4k-hdr-streaming-device-with-google-assistant-a
+nd-geforce-now-black/J3L2TZ9S46/sku/6370425) (3gb RAM, 16gb storage, WiFi 802.11ac, Gigabit Ethernet)
+- [FireTV Stick 4K MAX Gen2](https://www.bestbuy.com/product/amazon-fire-tv-stick-2nd-gen-4k-max-streaming-device-wi-fi-6e-ambient-experienc
+e-16-gb-free-live-tv-black/J39HW6PCWK) (2gb RAM, 16gb storage, WiFi 6E)
+- [Onn 4k Pro](https://www.walmart.com/ip/4K-PRO-STREAMING/18382213962) (3gb RAM, 32gb storage, WiFi 6, 10/100 Ethernet)
+
 ## Building
 ```sh
 ./gradlew assembleDebug
