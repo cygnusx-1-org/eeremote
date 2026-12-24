@@ -18,10 +18,38 @@ enum class KeyAction(val number: Int) { Down(1), Up(2), Press(3) }
 /** How the phone introduces itself to the TV. */
 data class DeviceInfo(val model: String, val maker: String, val androidVersion: String, val packageName: String, val appVersion: String)
 
-/** The messages the phone sends. The numbers are the protocol's: see docs/PROTOCOL.md. */
-object PhoneMessage {
-    /** 16 kHz, one channel, 16 bits: [org.cygnusx1.eeremote.remote.Microphone] has to record the same. */
-    const val VOICE_SAMPLE_RATE = 16000
+/** What the phone tells a TV. Each protocol has its own way to write it. */
+sealed interface PhoneMessage {
+    data class Key(val keyCode: Int, val action: KeyAction) : PhoneMessage
+
+    /** Deletes the character before the cursor of a field the TV told nothing about. */
+    data object DeleteCharacter : PhoneMessage
+
+    /** Types into a field the TV told nothing about. */
+    data class InsertText(val text: String) : PhoneMessage
+
+    /** Replaces the [oldLength] characters of the TV's field with [text]. */
+    data class ReplaceText(val fieldId: Int, val textId: Int, val oldLength: Int, val text: String) : PhoneMessage
+
+    /** The field's own action: Search, Go, Done… as [android.view.inputmethod.EditorInfo] numbers them. */
+    data class EditorAction(val fieldId: Int, val textId: Int, val action: Int) : PhoneMessage
+
+    data class VoiceBegin(val session: Int) : PhoneMessage
+
+    class VoiceChunk(val samples: ByteArray) : PhoneMessage
+
+    data class VoiceEnd(val session: Int) : PhoneMessage
+
+    data class FindRemote(val start: Boolean) : PhoneMessage
+
+    companion object {
+        /** One channel, 16 bits: [org.cygnusx1.eeremote.remote.Microphone] has to record the same. */
+        const val VOICE_SAMPLE_RATE = 16000
+    }
+}
+
+/** The messages as an Android TV gets them. The numbers are the protocol's: see docs/PROTOCOL.md. */
+internal object AndroidTvMessage {
     private const val VOICE_CHANNEL_MONO = 16
     private const val VOICE_PCM_16_BIT = 2
     private const val OS_ANDROID = 1
@@ -45,60 +73,44 @@ object PhoneMessage {
 
     fun pong(number: Int) = proto { message(9) { int(1, number) } }
 
-    fun key(keyCode: Int, action: KeyAction) = proto {
-        message(10) {
-            int(1, keyCode)
-            int(2, action.number)
-        }
-    }
-
-    /** Deletes the character before the cursor of a field the TV told nothing about. */
-    fun deleteCharacter() = proto { message(20) { int(1, KEYCODE_DEL) } }
-
-    /** Types into a field the TV told nothing about. */
-    fun insertText(text: String) = proto { message(21) { message(3) { message(2) { string(3, text) } } } }
-
-    /** Replaces the [oldLength] characters of the TV's field with [text]. */
-    fun replaceText(fieldId: Int, textId: Int, oldLength: Int, text: String) = proto {
-        message(21) {
-            int(1, fieldId)
-            int(2, textId)
-            message(3) {
-                message(2) {
-                    int(1, 0)
-                    int(2, oldLength)
-                    string(3, text)
+    fun of(content: PhoneMessage): ByteArray = proto {
+        when (content) {
+            is PhoneMessage.Key -> message(10) {
+                int(1, content.keyCode)
+                int(2, content.action.number)
+            }
+            PhoneMessage.DeleteCharacter -> message(20) { int(1, KEYCODE_DEL) }
+            is PhoneMessage.InsertText -> message(21) { message(3) { message(2) { string(3, content.text) } } }
+            is PhoneMessage.ReplaceText -> message(21) {
+                int(1, content.fieldId)
+                int(2, content.textId)
+                message(3) {
+                    message(2) {
+                        int(1, 0)
+                        int(2, content.oldLength)
+                        string(3, content.text)
+                    }
                 }
             }
+            is PhoneMessage.EditorAction -> message(21) {
+                int(1, content.fieldId)
+                int(2, content.textId)
+                message(3) { message(5) { int(1, content.action) } }
+            }
+            is PhoneMessage.VoiceBegin -> message(30) {
+                int(1, content.session)
+                int(10, PhoneMessage.VOICE_SAMPLE_RATE)
+                int(11, VOICE_CHANNEL_MONO)
+                int(12, VOICE_PCM_16_BIT)
+            }
+            is PhoneMessage.VoiceChunk -> bytes(31, content.samples)
+            is PhoneMessage.VoiceEnd -> message(32) { int(1, content.session) }
+            is PhoneMessage.FindRemote -> message(70) { int(1, if (content.start) 1 else 2) }
         }
     }
-
-    /** The field's own action: Search, Go, Done… as [android.view.inputmethod.EditorInfo] numbers them. */
-    fun editorAction(fieldId: Int, textId: Int, action: Int) = proto {
-        message(21) {
-            int(1, fieldId)
-            int(2, textId)
-            message(3) { message(5) { int(1, action) } }
-        }
-    }
-
-    fun voiceBegin(session: Int) = proto {
-        message(30) {
-            int(1, session)
-            int(10, VOICE_SAMPLE_RATE)
-            int(11, VOICE_CHANNEL_MONO)
-            int(12, VOICE_PCM_16_BIT)
-        }
-    }
-
-    fun voiceChunk(samples: ByteArray) = proto { bytes(31, samples) }
-
-    fun voiceEnd(session: Int) = proto { message(32) { int(1, session) } }
-
-    fun findRemote(start: Boolean) = proto { message(70) { int(1, if (start) 1 else 2) } }
 }
 
-/** The messages the TV sends. */
+/** What a TV tells the phone. [parse] reads an Android TV's. */
 sealed interface TvMessage {
     data class Configure(val features: Int, val model: String, val maker: String) : TvMessage
     data object SetActive : TvMessage
@@ -108,6 +120,9 @@ sealed interface TvMessage {
     data class FieldFocused(
         val fieldId: Int, val textId: Int, val inputType: Int, val imeOptions: Int, val hint: String, val packageName: String, val text: String,
     ) : TvMessage
+
+    /** Nothing takes text anymore. An Android TV tells it with a [FieldFocused] without a type instead. */
+    data object FieldLeft : TvMessage
 
     data class TextChanged(val textId: Int, val text: String) : TvMessage
     data class VoiceRequested(val session: Int) : TvMessage

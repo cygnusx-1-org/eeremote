@@ -2,7 +2,6 @@ package org.cygnusx1.eeremote.remote
 
 import org.cygnusx1.eeremote.protocol.PhoneMessage
 import org.cygnusx1.eeremote.protocol.TvMessage
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -10,15 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextSyncTest {
-    private val sent = mutableListOf<ByteArray>()
+    private val sent = mutableListOf<PhoneMessage>()
     private val sync = TextSync(sent::add)
 
     private fun focus(fieldId: Int = 1, textId: Int = 1, inputType: Int = 1, text: String = "", app: String = "com.example") =
         sync.onFieldFocused(TvMessage.FieldFocused(fieldId, textId, inputType, 3, "Search", app, text))
 
-    private fun assertSent(vararg expected: ByteArray) {
-        assertEquals(expected.size, sent.size)
-        expected.zip(sent).forEach { (a, b) -> assertArrayEquals(a, b) }
+    private fun assertSent(vararg expected: PhoneMessage) {
+        assertEquals(expected.toList(), sent)
         sent.clear()
     }
 
@@ -26,13 +24,13 @@ class TextSyncTest {
     fun `sends the whole text on each change`() {
         focus(fieldId = 4, textId = 9, text = "he")
         sync.setText("hello")
-        assertSent(PhoneMessage.replaceText(4, 9, 2, "hello"))
+        assertSent(PhoneMessage.ReplaceText(4, 9, 2, "hello"))
         sync.setText("")
-        assertSent(PhoneMessage.replaceText(4, 9, 5, ""))
+        assertSent(PhoneMessage.ReplaceText(4, 9, 5, ""))
         sync.setText("")
         assertSent()
         sync.performAction()
-        assertSent(PhoneMessage.editorAction(4, 9, 3))
+        assertSent(PhoneMessage.EditorAction(4, 9, 3))
     }
 
     @Test
@@ -52,7 +50,7 @@ class TextSyncTest {
         assertEquals(edits + 1, sync.field?.tvEdits)
         sent.clear()
         sync.setText("abd")
-        assertSent(PhoneMessage.replaceText(1, 5, 2, "abd"))
+        assertSent(PhoneMessage.ReplaceText(1, 5, 2, "abd"))
     }
 
     @Test
@@ -74,7 +72,7 @@ class TextSyncTest {
         assertEquals(false, sync.field?.known)
         sync.setText("hex")
         sync.setText("hello")
-        assertSent(PhoneMessage.insertText("hex"), PhoneMessage.deleteCharacter(), PhoneMessage.insertText("llo"))
+        assertSent(PhoneMessage.InsertText("hex"), PhoneMessage.DeleteCharacter, PhoneMessage.InsertText("llo"))
         sync.onKey()
         assertEquals("", sync.field?.text)
     }

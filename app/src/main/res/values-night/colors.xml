@@ -1,0 +1,8 @@
+<resources>
+    <color name="control_accent">#FF29B6FF</color>
+    <color name="control_icon">#FFE2E7F3</color>
+    <color name="control_pad">#FF1B2439</color>
+    <color name="control_button">#FF28334D</color>
+    <color name="control_lit">#FF0B4A74</color>
+    <color name="control_ripple">#4029B6FF</color>
+</resources>

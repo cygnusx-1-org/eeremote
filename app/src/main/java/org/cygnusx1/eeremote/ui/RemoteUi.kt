@@ -17,7 +17,7 @@ import org.cygnusx1.eeremote.remote.RemoteController
 import org.cygnusx1.eeremote.remote.TvStore
 
 @Composable
-fun RemoteUi(controller: RemoteController, store: TvStore, networks: LanNetworks) {
+fun RemoteUi(controller: RemoteController, store: TvStore, networks: LanNetworks, controls: Boolean, onControls: (Boolean) -> Unit) {
     val state by controller.state.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
 
@@ -34,8 +34,12 @@ fun RemoteUi(controller: RemoteController, store: TvStore, networks: LanNetworks
                 },
             )
         } else {
-            RemoteScreen(state, controller, store, onChooseTv = { choosing = true })
-            (state.link as? Link.NeedsCode)?.let { CodeDialog(it, onCode = controller::submitCode, onCancel = controller::disconnect) }
+            RemoteScreen(state, controller, store, controls, onControls, onChooseTv = { choosing = true })
+            val kind = state.tv?.kind
+            val link = state.link
+            if (link is Link.NeedsCode && kind != null) {
+                CodeDialog(link, kind, onCode = controller::submitCode, onCancel = controller::disconnect)
+            }
         }
     }
 }

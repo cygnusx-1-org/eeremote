@@ -22,14 +22,14 @@ data class TvField(
  * Every change sends the whole text, so autocorrection and swiped words arrive as they are. The TV tells the text back after
  * each change, late when one types fast. Those echoes are recognized by [sent] and don't touch the phone's text.
  */
-class TextSync(private val send: (ByteArray) -> Unit) {
+class TextSync(private val send: (PhoneMessage) -> Unit) {
     var field: TvField? = null
         private set
     private var fieldId = 0
     private var textId = 0
     private val sent = ArrayDeque<String>()
 
-    /** The connection ended. */
+    /** The connection ended, or nothing on the TV takes text anymore. */
     fun clear() {
         field = null
         fieldId = 0
@@ -77,22 +77,22 @@ class TextSync(private val send: (ByteArray) -> Unit) {
         val old = current.text
         if (text == old) return
         if (current.known) {
-            send(PhoneMessage.replaceText(fieldId, textId, old.length, text))
+            send(PhoneMessage.ReplaceText(fieldId, textId, old.length, text))
             sent.addLast(text)
             // A TV that doesn't tell the text back would make this grow without end
             if (sent.size > MAX_SENT) sent.removeFirst()
         } else {
             val same = old.commonPrefixWith(text).length
             // One per character as the TV sees them: an emoji is two in a String
-            repeat(old.codePointCount(same, old.length)) { send(PhoneMessage.deleteCharacter()) }
-            if (text.length > same) send(PhoneMessage.insertText(text.substring(same)))
+            repeat(old.codePointCount(same, old.length)) { send(PhoneMessage.DeleteCharacter) }
+            if (text.length > same) send(PhoneMessage.InsertText(text.substring(same)))
         }
         field = current.copy(text = text)
     }
 
     fun performAction() {
         val current = field ?: return
-        send(PhoneMessage.editorAction(fieldId, textId, current.imeOptions and IME_MASK_ACTION))
+        send(PhoneMessage.EditorAction(fieldId, textId, current.imeOptions and IME_MASK_ACTION))
     }
 
     /** A key of the remote moved the TV's focus, so what was typed for an unknown field isn't in front of its cursor anymore. */

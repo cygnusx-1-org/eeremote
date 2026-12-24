@@ -24,8 +24,9 @@ private const val SOUND_SECONDS = 30
 /** Keeps its room, and is there for nobody. */
 private val Hidden = Modifier.alpha(0f).clearAndSetSemantics {}
 
+/** @param timed whether the sound lasts [SOUND_SECONDS] and can be stopped. Otherwise it's only started. */
 @Composable
-fun FindRemoteDialog(onSound: (start: Boolean) -> Unit, onClose: () -> Unit) {
+fun FindRemoteDialog(timed: Boolean, onSound: (start: Boolean) -> Unit, onClose: () -> Unit) {
     var secondsLeft by rememberSaveable { mutableIntStateOf(0) }
     val playing = secondsLeft > 0
     LaunchedEffect(playing) {
@@ -47,8 +48,12 @@ fun FindRemoteDialog(onSound: (start: Boolean) -> Unit, onClose: () -> Unit) {
         // As wide and high with either text, so the dialog stays the same
         text = {
             Text(
-                if (playing) stringResource(R.string.find_playing, secondsLeft) else stringResource(R.string.find_text), Modifier.fillMaxWidth(),
-                minLines = 3,
+                when {
+                    playing -> stringResource(R.string.find_playing, secondsLeft)
+                    timed -> stringResource(R.string.find_text)
+                    else -> stringResource(R.string.find_text_untimed)
+                },
+                Modifier.fillMaxWidth(), minLines = 3,
             )
         },
         confirmButton = {
@@ -58,7 +63,7 @@ fun FindRemoteDialog(onSound: (start: Boolean) -> Unit, onClose: () -> Unit) {
                         stop()
                     } else {
                         onSound(true)
-                        secondsLeft = SOUND_SECONDS
+                        if (timed) secondsLeft = SOUND_SECONDS
                     }
                 },
             ) {

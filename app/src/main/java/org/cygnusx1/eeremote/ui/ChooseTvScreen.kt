@@ -68,7 +68,7 @@ fun ChooseTvScreen(state: RemoteState, networks: LanNetworks, onChoose: (FoundTv
                 Spacer(Modifier.height(8.dp))
             }
         }
-        items(tvs, key = { it.name }) { tv -> TvRow(tv, current = tv.name == state.tv?.name, state, onChoose) }
+        items(tvs, key = { "${it.kind} ${it.name}" }) { tv -> TvRow(tv, current = tv.isSameAs(state.tv), state, onChoose) }
         item {
             Text(
                 stringResource(R.string.choose_help), Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium,

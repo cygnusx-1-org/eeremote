@@ -1,0 +1,5 @@
+<resources>
+    <!-- Of the keys in the notification's first row, which has to fit beside what the system puts there: up to 164 dp of the
+         phone's width. The wider ones are in values-sw. -->
+    <dimen name="control_width">32dp</dimen>
+</resources>

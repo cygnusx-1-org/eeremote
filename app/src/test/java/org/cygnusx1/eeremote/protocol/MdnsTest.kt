@@ -51,10 +51,10 @@ class MdnsTest {
     }
 
     @Test
-    fun `asks for the remote service`() {
-        val query = Mdns.query(Mdns.SERVICE)
-        assertEquals(12 + 30 + 4, query.size)
-        assertTrue(Mdns.parse(query).tvs.isEmpty())
+    fun `asks for the remote services`() {
+        val queries = Mdns.SERVICES.keys.map(Mdns::query)
+        assertEquals(listOf(12 + 30 + 4, 12 + 24 + 4), queries.map { it.size })
+        assertTrue(queries.all { Mdns.parse(it).tvs.isEmpty() })
     }
 
     @Test
@@ -67,10 +67,56 @@ class MdnsTest {
         assertTrue(Mdns.parse(answer(host = false)).tvs.isEmpty())
     }
 
+    /** As a Fire TV Stick packs it, which jumps nowhere: the address first, and a name of its own only in the text. */
+    private fun fireTvAnswer(text: String = "n=Nathan's Fire TV", lifetime: Int = 3600): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val service = listOf("_amzn-wplay", "_tcp", "local")
+        val instance = listOf("amzn.dmgr:7DA0:xnVD+4u1:641471") + service
+        fun DataOutputStream.name(labels: List<String>) {
+            labels.forEach { label(it) }
+            writeByte(0)
+        }
+        fun size(labels: List<String>) = labels.sumOf { it.length + 1 } + 1
+        DataOutputStream(bytes).run {
+            intArrayOf(0, 0x8400, 0, 4, 0, 0).forEach(::writeShort)
+            val host = listOf("firetvstick", "local")
+            name(host)
+            record(1, lifetime, 4) { write(byteArrayOf(192.toByte(), 168.toByte(), 1, 21)) }
+            name(service)
+            record(12, lifetime, size(instance)) { name(instance) }
+            name(instance)
+            record(33, lifetime, 6 + size(host)) { writeInt(0); writeShort(40091); name(host) }
+            name(instance)
+            record(16, lifetime, 4 + 1 + text.length) { label("a=0"); label(text) }
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test
+    fun `finds a Fire TV by the name in its text, at the port of its remote service`() {
+        val stick = FoundTv("Nathan's Fire TV", "192.168.1.21", 8080, TvKind.FireTv)
+        assertEquals(listOf(stick), Mdns.parse(fireTvAnswer()).tvs)
+        assertTrue(Mdns.parse(fireTvAnswer(text = "x=1")).tvs.isEmpty())
+    }
+
+    @Test
+    fun `shows what may be a Fire TV only once it's known to be one, until it says goodbye`() {
+        val seen = SeenTvs { 0 }
+        seen.add(Mdns.parse(fireTvAnswer()))
+        seen.add(Mdns.parse(answer()))
+        assertEquals(listOf(shield), seen.current())
+        seen.confirm("192.168.1.21")
+        assertEquals(listOf("Nathan's Fire TV", shield.name), seen.current().map { it.name })
+        seen.add(Mdns.parse(fireTvAnswer(lifetime = 0)))
+        assertEquals(listOf(shield), seen.current())
+    }
+
     @Test
     fun `other packets give none, however broken`() {
         val whole = answer()
         for (length in whole.indices) Mdns.parse(whole.copyOf(length))
+        val other = fireTvAnswer()
+        for (length in other.indices) Mdns.parse(other.copyOf(length))
         // A name that jumps to itself
         assertTrue(Mdns.parse(byteArrayOf(0, 0, 0x84.toByte(), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0xC0.toByte(), 12)).tvs.isEmpty())
     }

@@ -1,6 +1,6 @@
 # EE Remote
 
-An Android phone app that is a remote for Android TV and Google TV. It speaks to the remote service every such TV has built in, so nothing is installed on the TV, and it needs no Google account.
+An Android phone app that is a remote for Android TV, Google TV and Fire TV. It speaks to the remote service every such TV has built in, so nothing is installed on the TV, and it needs no Google or Amazon account.
 
 <table>
   <tr>
@@ -17,16 +17,24 @@ An Android phone app that is a remote for Android TV and Google TV. It speaks to
 
 ### Features
 - Finds the TVs in the network, and connects to the last one on opening
-- Pairs once per TV, with the six characters it shows
+- Pairs once per TV, with the code it shows
 - Arrow keys or a swipe pad, Back, Home, Power, volume and mute
 - The phone's volume keys are the TV's while it's connected
+- The keys in a notification too, which also work on the lock screen without unlocking the phone
 - Opens the keyboard when a text field gets the focus on the TV
-- Voice search with the phone's microphone
+- Voice search with the phone's microphone, which is Alexa on a Fire TV
 - Plays the sound of the TV's own remote, where the TV can
 - Portrait and landscape, light and dark
 
 ## Compatibility
-Android 7.0 or above on the phone. The TV needs Google's Android TV Remote Service, which TVs and boxes with Android TV or Google TV have. Fire TV doesn't come with it.
+Android 7.0 or above on the phone, and one of these in the same network:
+- a TV or box with Android TV or Google TV, which has Google's Android TV Remote Service
+- a Fire TV with Fire OS, which has Amazon's own. It was tried with a Fire TV Stick 4K Max of 2023 (Fire OS 8). Newer sticks with Vega OS, not being Android, are not supported. 
+
+A Fire TV tells less than the others, and rests when nobody uses its remote service. So on a Fire TV:
+- Power and Mute don't light up, and a field's text on the TV doesn't show up on the phone. Typing replaces it.
+- The first key after a rest also wakes it, which takes a second and switches on the TV set. Power only wakes it then: press it again to switch the TV set off.
+- One in deep sleep, or without power, can't be woken by the phone.
 
 ## Building
 ```sh
@@ -43,12 +51,13 @@ Release builds are signed with the key in `keystore.properties` (`storeFile`, `s
 ## How it's made
 Kotlin and Jetpack Compose (Material 3), without other libraries.
 
-- `protocol`: pairing, connection, messages and search, in plain Kotlin without Android. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes what goes over the network.
+- `protocol`: pairing, connection, messages and search, in plain Kotlin without Android. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes what goes over the network with an Android TV, and [docs/PROTOCOL-FIRETV.md](docs/PROTOCOL-FIRETV.md) with a Fire TV, which `protocol/firetv` is for.
 - `remote`: `RemoteController` keeps the connection and holds the state of the screen.
 - `ui`: the screens.
+- `controls`: the notification with the keys, and the service that keeps the TV connected for it while the phone's screen is on.
 
 ### Trying it without a TV
-[FakeTv](tools/faketv/org/cygnusx1/eeremote/faketv/FakeTv.java) is a TV's remote service on the computer. The unit tests run the whole remote against it. On its own it prints the pairing code and what it gets, and takes commands that open text fields, end the connection and so on:
+[FakeTv](tools/faketv/org/cygnusx1/eeremote/faketv/FakeTv.java) is a TV's remote service on the computer. The unit tests run the whole remote against it, and against a [FakeFireTv](tools/faketv/org/cygnusx1/eeremote/faketv/FakeFireTv.java), which is only for them. On its own it prints the pairing code and what it gets, and takes commands that open text fields, end the connection and so on:
 
 ```sh
 java tools/faketv/org/cygnusx1/eeremote/faketv/FakeTv.java

@@ -1,3 +1,11 @@
 <resources>
     <color name="launcher_background">#FF050B1E</color>
+
+    <!-- The notification's keys, in the colors of ui/Theme.kt. The dark ones are in values-night. -->
+    <color name="control_accent">#FF00629B</color>
+    <color name="control_icon">#FF161B26</color>
+    <color name="control_pad">#FFDDE3EF</color>
+    <color name="control_button">#FFCBD4E5</color>
+    <color name="control_lit">#FFCDE8FF</color>
+    <color name="control_ripple">#4000629B</color>
 </resources>

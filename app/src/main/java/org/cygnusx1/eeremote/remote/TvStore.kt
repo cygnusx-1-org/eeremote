@@ -1,7 +1,7 @@
 package org.cygnusx1.eeremote.remote
 
-import java.security.cert.X509Certificate
 import org.cygnusx1.eeremote.protocol.FoundTv
+import org.cygnusx1.eeremote.protocol.Paired
 
 /** What's kept between starts. */
 interface TvStore {
@@ -11,8 +11,11 @@ interface TvStore {
     /** Whether the pad is the swipe pad. */
     var swipePad: Boolean
 
-    /** The certificate of a paired TV, by the TV's name: its address changes with the network's mood. */
-    fun certificateOf(tvName: String): X509Certificate?
+    /** Whether the keys are in a notification too, which is also on the lock screen. */
+    var controls: Boolean
 
-    fun setCertificate(tvName: String, certificate: X509Certificate)
+    /** What's kept of the pairing with a TV, by the TV's name and kind: its address changes with the network's mood. */
+    fun pairingOf(tv: FoundTv): Paired?
+
+    fun setPairing(tv: FoundTv, paired: Paired)
 }

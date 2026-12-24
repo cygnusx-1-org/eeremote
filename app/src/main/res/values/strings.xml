@@ -13,6 +13,7 @@
     <string name="key_mute">Mute</string>
     <string name="key_volume_down">Volume down</string>
     <string name="key_volume_up">Volume up</string>
+    <string name="key_play_pause">Play or pause</string>
     <string name="voice_search">Voice search</string>
     <string name="voice_stop">Stop listening</string>
     <string name="swipe_pad">Swipe pad: swipe to move, tap to select</string>
@@ -25,11 +26,12 @@
     <string name="menu_find_remote">Find the TV\'s remote</string>
     <string name="menu_arrow_keys">Arrow keys</string>
     <string name="menu_swipe_pad">Swipe pad</string>
+    <string name="menu_controls">Notification controls</string>
 
     <!-- Choosing a TV -->
     <string name="choose_title">Choose a TV</string>
     <string name="choose_searching">Searching…</string>
-    <string name="choose_help">The phone and the TV have to be in the same network. Any TV or box with Android TV or Google TV works.</string>
+    <string name="choose_help">The phone and the TV have to be in the same network. Any TV, box or stick with Android TV, Google TV or Fire TV works.</string>
     <string name="connected">Connected</string>
     <string name="connecting">Connecting…</string>
 
@@ -55,9 +57,16 @@
 
     <!-- The sound of the TV's own remote -->
     <string name="find_text">Plays a sound on the TV\'s own remote for 30 seconds, or until one of its keys is pressed.</string>
+    <string name="find_text_untimed">Plays a sound on the TV\'s own remote.</string>
     <string name="find_playing">Playing the sound: %1$d s left</string>
     <string name="find_start">Play sound</string>
     <string name="find_stop">Stop</string>
+
+    <!-- The keys in a notification. The first two are for the phone's settings, the third has the TV's name and why it can't connect. -->
+    <string name="controls_channel">Controls</string>
+    <string name="controls_channel_description">The TV\'s keys in the notifications and on the lock screen</string>
+    <string name="controls_trouble">%1$s · %2$s</string>
+    <string name="controls_denied">The controls are a notification. Allow notifications in the app\'s settings.</string>
 
     <string name="microphone_denied">Voice search needs the microphone. Allow it in the app\'s settings.</string>
 </resources>

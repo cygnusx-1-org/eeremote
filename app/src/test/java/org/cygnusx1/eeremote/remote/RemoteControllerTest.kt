@@ -31,16 +31,6 @@ import org.junit.Test
 
 /** The whole remote, over real connections to a [FakeTv]. */
 class RemoteControllerTest {
-    private class MemoryStore : TvStore {
-        val certificates = HashMap<String, X509Certificate>()
-        override var lastTv: FoundTv? = null
-        override var swipePad = false
-        override fun certificateOf(tvName: String) = certificates[tvName]
-        override fun setCertificate(tvName: String, certificate: X509Certificate) {
-            certificates[tvName] = certificate
-        }
-    }
-
     private val tv = FakeTv(0, false)
     private val found = FoundTv("Living Room", "127.0.0.1", tv.port)
     private val store = MemoryStore()
@@ -211,6 +201,79 @@ class RemoteControllerTest {
         ui { onShown() }
         connected()
         assertTrue(tv.codes.isEmpty())
+    }
+
+    @Test
+    fun `stays connected for the controls outside the app, until they go too`() = test {
+        pair()
+        ui {
+            onControlsShown()
+            onHidden()
+        }
+        delay(5_500)
+        assertTrue(controller.state.value.connected)
+        ui { press(85, Feature.KEYS) }
+        assertEquals("key 85 3", received())
+        ui { onControlsHidden() }
+        waitFor { it.link == Link.Off() }
+        assertEquals(found, store.lastTv)
+    }
+
+    @Test
+    fun `the app stays connected when the controls go`() = test {
+        pair()
+        ui { onControlsShown() }
+        ui { onControlsHidden() }
+        delay(5_500)
+        assertTrue(controller.state.value.connected)
+    }
+
+    @Test
+    fun `keys pressed before the connection is back are sent in order, those the TV can't do aren't`() = test {
+        pair()
+        tv.drop()
+        waitFor { !it.connected }
+        ui {
+            press(24, Feature.VOLUME)
+            press(1, 1 shl 30)
+            press(85, Feature.KEYS)
+        }
+        connected()
+        assertEquals(listOf("key 24 3", "key 85 3"), List(2) { received() })
+    }
+
+    @Test
+    fun `a key pressed too long before the connection, or for another TV, isn't sent`() = test {
+        pair()
+        val old = found.copy(port = FakeTv(0, false).use { it.port })
+        network.value = emptyList()
+        ui { connect(old) }
+        ui { press(26, Feature.KEYS) }
+        ui { connect(found) }
+        connected()
+        ui { key(4, KeyAction.Press) }
+        assertEquals("key 4 3", received())
+        ui { connect(old) }
+        ui { press(26, Feature.KEYS) }
+        delay(3_200)
+        network.value = listOf(found)
+        connected()
+        ui { key(3, KeyAction.Press) }
+        assertEquals("key 3 3", received())
+    }
+
+    @Test
+    fun `the controls outside the app don't put a code on the TV, only the app does`() = test {
+        store.lastTv = found
+        ui {
+            onHidden()
+            onControlsShown()
+        }
+        delay(1_000)
+        assertEquals(Link.Connecting(), controller.state.value.link)
+        assertTrue(tv.codes.isEmpty())
+        ui { onShown() }
+        waitFor { it.link is Link.NeedsCode }
     }
 
     @Test

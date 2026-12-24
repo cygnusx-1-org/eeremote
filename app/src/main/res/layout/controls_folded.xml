@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification folded, and its first row opened out. The widths are fixed, so that the keys stay where they are. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="40dp"
+    android:orientation="horizontal">
+
+    <ImageButton
+        android:id="@+id/control_play_pause"
+        style="@style/Control"
+        android:contentDescription="@string/key_play_pause"
+        android:src="@drawable/ic_play_pause" />
+
+    <ImageButton
+        android:id="@+id/control_mute"
+        style="@style/Control"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/key_mute"
+        android:src="@drawable/ic_volume_off" />
+
+    <ImageButton
+        android:id="@+id/control_volume_down"
+        style="@style/Control"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/key_volume_down"
+        android:src="@drawable/ic_volume_down" />
+
+    <ImageButton
+        android:id="@+id/control_volume_up"
+        style="@style/Control"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/key_volume_up"
+        android:src="@drawable/ic_volume_up" />
+</LinearLayout>

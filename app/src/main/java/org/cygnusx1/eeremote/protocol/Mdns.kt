@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -19,13 +20,22 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.cygnusx1.eeremote.protocol.firetv.FireTvPorts
 
-/** A TV in the network, by the name its owner gave it. */
-data class FoundTv(val name: String, val host: String, val port: Int)
+/** A TV in the network, by the name its owner gave it. Two of another [kind] may have the same one. */
+data class FoundTv(val name: String, val host: String, val port: Int, val kind: TvKind = TvKind.AndroidTv) {
+    fun isSameAs(other: FoundTv?) = name == other?.name && kind == other.kind
+}
 
-/** Finds the TVs that announce Android's remote service over mDNS. */
+/**
+ * Finds the TVs that announce their remote service over mDNS. What a Fire TV announces isn't that but another service, which
+ * Amazon's speakers and tablets have too.
+ *
+ * @param isFireTv asks one that announces it whether it's a Fire TV
+ */
 class MdnsBrowser(
     private val networkInterface: NetworkInterface,
+    private val isFireTv: suspend (host: String) -> Boolean,
     private val bind: (MulticastSocket) -> Unit = {},
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -54,11 +64,11 @@ class MdnsBrowser(
 
         val tvs = SeenTvs(now)
         launch {
-            val query = Mdns.query(Mdns.SERVICE)
+            val queries = Mdns.SERVICES.keys.map(Mdns::query)
             var pause = FIRST_PAUSE
             while (isActive) {
                 try {
-                    socket.send(DatagramPacket(query, query.size, GROUP, PORT))
+                    for (query in queries) socket.send(DatagramPacket(query, query.size, GROUP, PORT))
                 } catch (e: IOException) {
                     // The network is changing: the next try finds it back, or the search is started anew for another one
                 }
@@ -67,6 +77,7 @@ class MdnsBrowser(
                 send(tvs.current())
             }
         }
+        val asked = ConcurrentHashMap.newKeySet<String>()
         val packet = DatagramPacket(ByteArray(9000), 9000)
         while (isActive) {
             try {
@@ -74,8 +85,21 @@ class MdnsBrowser(
             } catch (e: IOException) {
                 break
             }
-            tvs.add(Mdns.parse(packet.data.copyOf(packet.length)))
+            val answer = Mdns.parse(packet.data.copyOf(packet.length))
+            tvs.add(answer)
             send(tvs.current())
+            for (tv in answer.tvs) {
+                if (tv.kind != TvKind.FireTv || !asked.add(tv.host)) continue
+                launch {
+                    if (isFireTv(tv.host)) {
+                        tvs.confirm(tv.host)
+                        send(tvs.current())
+                    } else {
+                        // It may only just be starting: its next answer gives it another chance
+                        asked -= tv.host
+                    }
+                }
+            }
         }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
@@ -87,20 +111,27 @@ class MdnsBrowser(
     }
 }
 
-/** Drops a TV that says goodbye, and one that hasn't answered the last few queries. */
+/** Drops a TV that says goodbye, and one that hasn't answered the last few queries. A Fire TV has to be confirmed as one. */
 internal class SeenTvs(private val now: () -> Long) {
     private val seen = LinkedHashMap<String, Pair<FoundTv, Long>>()
+    private val confirmed = HashSet<String>()
 
     @Synchronized
     fun add(answer: Mdns.Answer) {
         answer.gone.forEach(seen::remove)
-        answer.tvs.forEach { seen[it.name] = it to now() }
+        answer.found.forEach { (id, tv) -> seen[id] = tv to now() }
+    }
+
+    @Synchronized
+    fun confirm(host: String) {
+        confirmed += host
     }
 
     @Synchronized
     fun current(): List<FoundTv> {
         seen.values.removeAll { (_, time) -> now() - time > FORGET_AFTER }
-        return seen.values.map { it.first }.sortedBy { it.name.lowercase() }
+        return seen.values.map { it.first }.filter { it.kind != TvKind.FireTv || it.host in confirmed }
+            .distinctBy { it.name to it.kind }.sortedBy { it.name.lowercase() }
     }
 
     private companion object {
@@ -108,17 +139,24 @@ internal class SeenTvs(private val now: () -> Long) {
     }
 }
 
-/** The part of DNS that a search for one service needs. */
+/** The part of DNS that a search for some services needs. */
 internal object Mdns {
-    val SERVICE = listOf("_androidtvremote2", "_tcp", "local")
+    val SERVICES = mapOf(
+        listOf("_androidtvremote2", "_tcp", "local") to TvKind.AndroidTv,
+        listOf("_amzn-wplay", "_tcp", "local") to TvKind.FireTv,
+    )
 
     private const val TYPE_A = 1
     private const val TYPE_PTR = 12
+    private const val TYPE_TXT = 16
     private const val TYPE_SRV = 33
     private const val CLASS_IN = 1
     private const val MAX_JUMPS = 32
 
-    class Answer(val tvs: List<FoundTv>, val gone: List<String>)
+    /** @param found by what their service is called in the network, as are those that are [gone] */
+    class Answer(val found: Map<String, FoundTv>, val gone: List<String>) {
+        val tvs get() = found.values.toList()
+    }
 
     fun query(service: List<String>): ByteArray {
         val bytes = ByteArrayOutputStream()
@@ -140,17 +178,17 @@ internal object Mdns {
     fun parse(packet: ByteArray): Answer = try {
         read(Reader(packet))
     } catch (e: IndexOutOfBoundsException) {
-        Answer(emptyList(), emptyList())
+        Answer(emptyMap(), emptyList())
     }
 
-    private class Service(val host: String, val port: Int)
+    private class Service(val kind: TvKind, val instance: String, val host: String, val port: Int)
 
     private fun read(reader: Reader): Answer {
         reader.skip(2)
         val isResponse = reader.short() and 0x8000 != 0
         val questions = reader.short()
         val records = reader.short() + reader.short() + reader.short()
-        if (!isResponse) return Answer(emptyList(), emptyList())
+        if (!isResponse) return Answer(emptyMap(), emptyList())
         repeat(questions) {
             reader.name()
             reader.skip(4)
@@ -158,6 +196,7 @@ internal object Mdns {
 
         val services = LinkedHashMap<String, Service>()
         val addresses = HashMap<String, String>()
+        val texts = HashMap<String, List<String>>()
         val gone = mutableListOf<String>()
         repeat(records) {
             val name = reader.name()
@@ -167,23 +206,34 @@ internal object Mdns {
             val length = reader.short()
             val end = reader.position + length
             when (type) {
-                TYPE_PTR -> if (lifetime == 0 && name.isService()) reader.name().firstOrNull()?.let(gone::add)
-                TYPE_SRV -> if (name.drop(1).isService()) {
+                TYPE_PTR -> if (lifetime == 0 && name.kind() != null) gone += reader.name().key()
+                TYPE_SRV -> name.drop(1).kind()?.let { kind ->
                     reader.skip(4)
                     val port = reader.short()
                     val host = reader.name().key()
                     // The next port has to be one too: pairing is there
-                    if (lifetime == 0) gone += name[0] else if (port in 1..65534) services[name[0]] = Service(host, port)
+                    if (lifetime == 0) gone += name.key() else if (port in 1..65534) services[name.key()] = Service(kind, name[0], host, port)
                 }
+                TYPE_TXT -> texts[name.key()] = buildList { while (reader.position < end) add(String(reader.bytes(reader.byte()))) }
                 TYPE_A -> if (length == 4) addresses[name.key()] = (InetAddress.getByAddress(reader.bytes(4)) as Inet4Address).hostAddress.orEmpty()
             }
             reader.position = end
         }
-        val tvs = services.mapNotNull { (name, service) -> addresses[service.host]?.let { FoundTv(name, it, service.port) } }
-        return Answer(tvs, gone)
+        val found = LinkedHashMap<String, FoundTv>()
+        for ((id, service) in services) {
+            val address = addresses[service.host] ?: continue
+            found[id] = when (service.kind) {
+                TvKind.AndroidTv -> FoundTv(service.instance, address, service.port)
+                // The announced port is another service's
+                TvKind.FireTv -> FoundTv(texts[id]?.nameOfFireTv() ?: continue, address, FireTvPorts.REMOTE, TvKind.FireTv)
+            }
+        }
+        return Answer(found, gone)
     }
 
-    private fun List<String>.isService() = size == SERVICE.size && indices.all { this[it].equals(SERVICE[it], ignoreCase = true) }
+    private fun List<String>.nameOfFireTv() = firstOrNull { it.startsWith("n=") }?.drop(2)?.ifBlank { null }
+
+    private fun List<String>.kind(): TvKind? = SERVICES.entries.find { (service, _) -> service.joinToString(".") == key() }?.value
 
     private fun List<String>.key() = joinToString(".").lowercase()
 

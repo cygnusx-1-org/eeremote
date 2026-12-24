@@ -426,7 +426,7 @@ public class FakeTv implements Closeable {
         }
     }
 
-    private static KeyStore createKeys() throws Exception {
+    static KeyStore createKeys() throws Exception {
         File folder = Files.createTempDirectory("faketv").toFile();
         File file = new File(folder, "tv.p12");
         try {

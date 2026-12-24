@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import androidx.core.content.ContextCompat
 import org.cygnusx1.eeremote.R
 import org.cygnusx1.eeremote.protocol.Feature
 import org.cygnusx1.eeremote.protocol.KeyAction
+import org.cygnusx1.eeremote.protocol.TvKind
 import org.cygnusx1.eeremote.remote.Failure
 import org.cygnusx1.eeremote.remote.Link
 import org.cygnusx1.eeremote.remote.RemoteController
@@ -91,7 +93,9 @@ private val LEAST_PORTRAIT = DpSize(344.dp, 456.dp)
  * only dimmed, and what comes and goes has its place kept. The sizes are those of Google TV's remote.
  */
 @Composable
-fun RemoteScreen(state: RemoteState, controller: RemoteController, store: TvStore, onChooseTv: () -> Unit) {
+fun RemoteScreen(
+    state: RemoteState, controller: RemoteController, store: TvStore, controls: Boolean, onControls: (Boolean) -> Unit, onChooseTv: () -> Unit,
+) {
     var swipePad by rememberSaveable { mutableStateOf(store.swipePad) }
     var findingRemote by rememberSaveable { mutableStateOf(false) }
 
@@ -99,11 +103,12 @@ fun RemoteScreen(state: RemoteState, controller: RemoteController, store: TvStor
         val landscape = maxWidth > maxHeight
         Column(Modifier.fillMaxSize()) {
             TopBar(
-                state, swipePad, landscape, onChooseTv, onDisconnect = controller::disconnect, onFindRemote = { findingRemote = true },
+                state, swipePad, controls, landscape, onChooseTv, onDisconnect = controller::disconnect, onFindRemote = { findingRemote = true },
                 onSwipePad = {
                     swipePad = it
                     store.swipePad = it
                 },
+                onControls = onControls,
                 onPower = { controller.key(KeyEvent.KEYCODE_POWER, it) },
                 onOpenKeyboard = { controller.setTyping(true) },
             )
@@ -116,7 +121,10 @@ fun RemoteScreen(state: RemoteState, controller: RemoteController, store: TvStor
             }
         }
     }
-    if (findingRemote) FindRemoteDialog(onSound = controller::findRemote, onClose = { findingRemote = false })
+    if (findingRemote) {
+        // A Fire TV doesn't say how long its remote rings, and can't make it stop
+        FindRemoteDialog(timed = state.tv?.kind != TvKind.FireTv, onSound = controller::findRemote, onClose = { findingRemote = false })
+    }
 }
 
 /** All of them get smaller where there's too little room, instead of squeezing the last ones. */
@@ -160,8 +168,8 @@ private fun PlacedControls(state: RemoteState, controller: RemoteController, swi
 /** In landscape it also has the status line, in the middle over the buttons. */
 @Composable
 private fun TopBar(
-    state: RemoteState, swipePad: Boolean, landscape: Boolean, onChooseTv: () -> Unit, onDisconnect: () -> Unit, onFindRemote: () -> Unit,
-    onSwipePad: (Boolean) -> Unit, onPower: (KeyAction) -> Unit, onOpenKeyboard: () -> Unit,
+    state: RemoteState, swipePad: Boolean, controls: Boolean, landscape: Boolean, onChooseTv: () -> Unit, onDisconnect: () -> Unit,
+    onFindRemote: () -> Unit, onSwipePad: (Boolean) -> Unit, onControls: (Boolean) -> Unit, onPower: (KeyAction) -> Unit, onOpenKeyboard: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -205,6 +213,8 @@ private fun TopBar(
                 HorizontalDivider()
                 Item(R.string.menu_arrow_keys, checked = !swipePad) { onSwipePad(false) }
                 Item(R.string.menu_swipe_pad, checked = swipePad) { onSwipePad(true) }
+                HorizontalDivider()
+                Item(R.string.menu_controls, checked = controls) { onControls(!controls) }
             }
         }
         val power = @Composable {
@@ -237,7 +247,7 @@ private fun StatusLine(state: RemoteState, onOpenKeyboard: () -> Unit, modifier:
             link is Link.Connecting -> {
                 val style = MaterialTheme.typography.bodyMedium
                 Text(
-                    link.failure?.let { stringResource(R.string.connecting) + " " + describe(it) } ?: stringResource(R.string.connecting),
+                    stringResource(R.string.connecting) + link.failure?.let { " " + stringResource(it.reason.text, it.host) }.orEmpty(),
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     // A big font gets smaller until the whole reason is in the two lines, and so do the lines
                     style = style.copy(lineHeight = (style.lineHeight.value / style.fontSize.value).em),
@@ -260,17 +270,16 @@ private fun StatusLine(state: RemoteState, onOpenKeyboard: () -> Unit, modifier:
     }
 }
 
-@Composable
-private fun describe(failure: Failure): String = stringResource(
-    when (failure.reason) {
+/** The text for it, which takes the host. */
+@get:StringRes
+val Failure.Reason.text: Int
+    get() = when (this) {
         Failure.Reason.TimedOut -> R.string.failed_timed_out
         Failure.Reason.Refused -> R.string.failed_refused
         Failure.Reason.Unreachable -> R.string.failed_unreachable
         Failure.Reason.TlsFailed -> R.string.failed_tls
         Failure.Reason.Broken -> R.string.failed_broken
-    },
-    failure.host,
-)
+    }
 
 @Composable
 private fun Pad(state: RemoteState, controller: RemoteController, swipePad: Boolean, modifier: Modifier) {

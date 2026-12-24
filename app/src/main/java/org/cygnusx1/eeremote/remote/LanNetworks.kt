@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import org.cygnusx1.eeremote.protocol.FoundTv
 import org.cygnusx1.eeremote.protocol.MdnsBrowser
 import org.cygnusx1.eeremote.protocol.SocketMaker
+import org.cygnusx1.eeremote.protocol.firetv.FireTvProtocol
 
 /** The network the TV is in: Wi-Fi or Ethernet, whatever the phone uses for the internet. */
 class LanNetworks(context: Context) : SocketMaker {
@@ -69,12 +70,14 @@ class LanNetworks(context: Context) : SocketMaker {
             val lock = wifi.createMulticastLock("eeremote")
             lock.acquire()
             try {
-                emitAll(MdnsBrowser(networkInterface, bind = { bindIfAllowed(lan.network, it) }).browse())
+                emitAll(MdnsBrowser(networkInterface, isFireTv = ::isFireTv, bind = { bindIfAllowed(lan.network, it) }).browse())
             } finally {
                 lock.release()
             }
         }
     }
+
+    private suspend fun isFireTv(host: String) = FireTvProtocol.isFireTv(this, host)
 
     private fun bindIfAllowed(network: Network, socket: DatagramSocket) {
         try {

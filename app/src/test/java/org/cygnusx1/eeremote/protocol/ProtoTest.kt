@@ -14,8 +14,8 @@ class ProtoTest {
 
     @Test
     fun `writes a key as Google's remote does`() {
-        assertEquals("520408131001", hex(PhoneMessage.key(19, KeyAction.Down)))
-        assertEquals("520508a4011003", hex(PhoneMessage.key(164, KeyAction.Press)))
+        assertEquals("520408131001", hex(AndroidTvMessage.of(PhoneMessage.Key(19, KeyAction.Down))))
+        assertEquals("520508a4011003", hex(AndroidTvMessage.of(PhoneMessage.Key(164, KeyAction.Press))))
     }
 
     @Test

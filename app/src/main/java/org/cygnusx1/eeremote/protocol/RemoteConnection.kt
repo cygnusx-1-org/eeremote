@@ -7,17 +7,9 @@ import java.net.SocketTimeoutException
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.launch
-
-/** The TV doesn't know this phone anymore. */
-class NotPairedException(cause: Throwable) : IOException("Not paired", cause)
-
-/** What answers at the address doesn't have the paired TV's certificate. */
-class AnotherTvException(cause: Throwable) : IOException("Another TV", cause)
 
 /**
  * The TV took the connection and ended it before saying anything. One that doesn't know this phone does so when its reason
@@ -25,43 +17,25 @@ class AnotherTvException(cause: Throwable) : IOException("Another TV", cause)
  */
 class TurnedDownException(cause: Throwable) : IOException("The TV ended the connection", cause)
 
-/** One connection to a paired TV. */
+/** The connection to an Android TV. */
 class RemoteConnection(
     private val sockets: SocketMaker, private val identity: ClientIdentity, private val device: DeviceInfo,
     private val host: String, private val port: Int, private val tvCertificate: X509Certificate,
-) {
+) : TvConnection {
     // One writer sends them in order. Without a limit: a dropped "key up" would leave the key held on the TV, and a
     // connection that stands still ends after READ_TIMEOUT anyway.
     private val outgoing = Channel<ByteArray>(Channel.UNLIMITED)
 
-    /** Queues [message] for the TV. After the connection has ended it goes nowhere. */
-    fun send(message: ByteArray) {
+    override fun send(message: PhoneMessage) = send(AndroidTvMessage.of(message))
+
+    private fun send(message: ByteArray) {
         outgoing.trySend(message)
     }
 
-    /**
-     * Connects, and calls [onMessage] in the caller's context for each message of the TV's, after it was answered where the
-     * protocol wants an answer. The keys work from [TvMessage.SetActive] on.
-     *
-     * It never returns: it ends with an [IOException] when the connection does, or by cancelling.
-     */
-    suspend fun hold(onMessage: (TvMessage) -> Unit) {
-        val incoming = Channel<TvMessage>(Channel.BUFFERED)
-        coroutineScope {
-            launch(Dispatchers.IO) {
-                try {
-                    exchange(incoming)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    incoming.close(e)
-                }
-            }
-            for (message in incoming) onMessage(message)
-        }
-    }
+    /** A message is passed on after it was answered, where the protocol wants an answer. */
+    override suspend fun hold(onMessage: (TvMessage) -> Unit) = relay(onMessage, ::exchange)
 
-    private suspend fun exchange(incoming: Channel<TvMessage>) {
+    private suspend fun exchange(incoming: SendChannel<TvMessage>) {
         var configured = false
         try {
             withTlsConnection(sockets, host, port, identity, tvCertificate, READ_TIMEOUT) { connection ->
@@ -77,10 +51,10 @@ class RemoteConnection(
                     when (message) {
                         is TvMessage.Configure -> {
                             features = message.features and Feature.USED
-                            send(PhoneMessage.configure(features, device))
+                            send(AndroidTvMessage.configure(features, device))
                         }
-                        TvMessage.SetActive -> send(PhoneMessage.setActive(features))
-                        is TvMessage.Ping -> send(PhoneMessage.pong(message.number))
+                        TvMessage.SetActive -> send(AndroidTvMessage.setActive(features))
+                        is TvMessage.Ping -> send(AndroidTvMessage.pong(message.number))
                         else -> Unit
                     }
                     incoming.send(message)
@@ -105,8 +79,6 @@ class RemoteConnection(
         val text = it.message.orEmpty()
         text.contains("certificate", ignoreCase = true) || text.contains("unknown_ca", ignoreCase = true)
     }
-
-    private fun Throwable.causes() = generateSequence(this) { it.cause }
 
     private companion object {
         /** The TV pings every 5 seconds, so three missed ones mean it's gone. */

@@ -35,18 +35,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import org.cygnusx1.eeremote.R
-import org.cygnusx1.eeremote.protocol.Pairing
 import org.cygnusx1.eeremote.protocol.Pairing.Companion.isHexDigit
+import org.cygnusx1.eeremote.protocol.TvKind
 import org.cygnusx1.eeremote.remote.Link
 
 @Composable
-fun CodeDialog(link: Link.NeedsCode, onCode: (String) -> Unit, onCancel: () -> Unit) {
+fun CodeDialog(link: Link.NeedsCode, kind: TvKind, onCode: (String) -> Unit, onCancel: () -> Unit) {
     val typed = rememberTextFieldState()
     val code = typed.text.toString()
     // The TV shows another code after a wrong one
     LaunchedEffect(link.wrongCode, link.checking) { if (link.wrongCode && !link.checking) typed.clearText() }
     val focus = remember { FocusRequester() }
-    val complete = code.length == Pairing.CODE_LENGTH && !link.checking
+    val complete = code.length == kind.codeLength && !link.checking
 
     AlertDialog(
         onDismissRequest = onCancel,
@@ -60,18 +60,19 @@ fun CodeDialog(link: Link.NeedsCode, onCode: (String) -> Unit, onCancel: () -> U
                     typed, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
                     readOnly = link.checking,
                     inputTransformation = {
-                        val cleaned = asCharSequence().filter { it.isHexDigit() }.toString().uppercase().take(Pairing.CODE_LENGTH)
+                        val cleaned = asCharSequence().filter { if (kind.hexadecimal) it.isHexDigit() else it in '0'..'9' }.toString().uppercase()
+                            .take(kind.codeLength)
                         if (!asCharSequence().contentEquals(cleaned)) replace(0, length, cleaned)
                     },
                     keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii,
-                        imeAction = ImeAction.Done,
+                        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
+                        keyboardType = if (kind.hexadecimal) KeyboardType.Ascii else KeyboardType.Number, imeAction = ImeAction.Done,
                     ),
                     onKeyboardAction = { if (complete) onCode(code) }, lineLimits = TextFieldLineLimits.SingleLine,
                     decorator = { inner ->
                         // The boxes show the text, and the field itself only takes it
                         Box(Modifier.alpha(0f)) { inner() }
-                        CodeBoxes(code, wrong = link.wrongCode && code.isEmpty())
+                        CodeBoxes(code, kind.codeLength, wrong = link.wrongCode && code.isEmpty())
                     },
                 )
                 LaunchedEffect(Unit) { focus.requestFocus() }
@@ -90,10 +91,10 @@ fun CodeDialog(link: Link.NeedsCode, onCode: (String) -> Unit, onCancel: () -> U
 
 /** @param wrong also shown here, because on a turned phone the keyboard covers the text that says so */
 @Composable
-private fun CodeBoxes(code: String, wrong: Boolean) {
+private fun CodeBoxes(code: String, length: Int, wrong: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        repeat(Pairing.CODE_LENGTH) { index ->
+        repeat(length) { index ->
             val color = if (wrong) colors.error else if (index == code.length) colors.primary else colors.outline
             Box(Modifier.weight(1f).height(56.dp).border(2.dp, color, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Text(code.getOrNull(index)?.toString().orEmpty(), style = MaterialTheme.typography.headlineSmall)

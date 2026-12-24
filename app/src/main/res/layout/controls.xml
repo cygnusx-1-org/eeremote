@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification opened out. Only the views a notification may have, so no Space and no View. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <include layout="@layout/controls_folded" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="136dp"
+        android:layout_marginTop="12dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- The center key is 40 % of the pad, as in the app. Left stays left, whatever way the phone's language is written. -->
+        <FrameLayout
+            android:layout_width="136dp"
+            android:layout_height="136dp"
+            android:background="@drawable/control_pad"
+            android:layoutDirection="ltr">
+
+            <ImageButton
+                android:id="@+id/control_up"
+                style="@style/Control.OnPad"
+                android:layout_width="56dp"
+                android:layout_gravity="top|center_horizontal"
+                android:contentDescription="@string/key_up"
+                android:src="@drawable/ic_up" />
+
+            <ImageButton
+                android:id="@+id/control_left"
+                style="@style/Control.OnPad"
+                android:layout_width="40dp"
+                android:layout_height="56dp"
+                android:layout_gravity="start|center_vertical"
+                android:contentDescription="@string/key_left"
+                android:src="@drawable/ic_left" />
+
+            <ImageButton
+                android:id="@+id/control_select"
+                style="@style/Control"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/key_select" />
+
+            <ImageButton
+                android:id="@+id/control_right"
+                style="@style/Control.OnPad"
+                android:layout_width="40dp"
+                android:layout_height="56dp"
+                android:layout_gravity="end|center_vertical"
+                android:contentDescription="@string/key_right"
+                android:src="@drawable/ic_right" />
+
+            <ImageButton
+                android:id="@+id/control_down"
+                style="@style/Control.OnPad"
+                android:layout_width="56dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:contentDescription="@string/key_down"
+                android:src="@drawable/ic_expand" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/control_power"
+                style="@style/Control"
+                android:layout_width="match_parent"
+                android:contentDescription="@string/key_power"
+                android:src="@drawable/ic_power" />
+
+            <ImageButton
+                android:id="@+id/control_home"
+                style="@style/Control"
+                android:layout_width="match_parent"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/key_home"
+                android:src="@drawable/ic_home" />
+
+            <ImageButton
+                android:id="@+id/control_back"
+                style="@style/Control"
+                android:layout_width="match_parent"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/key_back"
+                android:src="@drawable/ic_back" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
