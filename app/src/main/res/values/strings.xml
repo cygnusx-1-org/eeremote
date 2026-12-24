@@ -1,0 +1,63 @@
+<resources>
+    <string name="app_name" translatable="false">EE Remote</string>
+
+    <!-- The remote's keys, read out by a screen reader -->
+    <string name="key_up">Up</string>
+    <string name="key_down">Down</string>
+    <string name="key_left">Left</string>
+    <string name="key_right">Right</string>
+    <string name="key_select">Select</string>
+    <string name="key_back">Back</string>
+    <string name="key_home">Home</string>
+    <string name="key_power">Power</string>
+    <string name="key_mute">Mute</string>
+    <string name="key_volume_down">Volume down</string>
+    <string name="key_volume_up">Volume up</string>
+    <string name="voice_search">Voice search</string>
+    <string name="voice_stop">Stop listening</string>
+    <string name="swipe_pad">Swipe pad: swipe to move, tap to select</string>
+    <string name="swipe_hint">Swipe to move, tap to select</string>
+
+    <!-- The menu under the TV's name -->
+    <string name="menu">Menu</string>
+    <string name="menu_choose_tv">Choose TV</string>
+    <string name="menu_disconnect">Disconnect</string>
+    <string name="menu_find_remote">Find the TV\'s remote</string>
+    <string name="menu_arrow_keys">Arrow keys</string>
+    <string name="menu_swipe_pad">Swipe pad</string>
+
+    <!-- Choosing a TV -->
+    <string name="choose_title">Choose a TV</string>
+    <string name="choose_searching">Searching…</string>
+    <string name="choose_help">The phone and the TV have to be in the same network. Any TV or box with Android TV or Google TV works.</string>
+    <string name="connected">Connected</string>
+    <string name="connecting">Connecting…</string>
+
+    <!-- Pairing -->
+    <string name="code_title">Enter the code on the TV</string>
+    <string name="code_wrong">Wrong code. The TV shows a new one.</string>
+    <string name="code_field">Code on the TV</string>
+    <string name="pair">Pair</string>
+    <string name="cancel">Cancel</string>
+    <string name="pairing_ended">The TV ended the pairing. Choose it again for a new code.</string>
+
+    <!-- Why it can't connect, with the TV's address -->
+    <string name="failed_timed_out">timed out (%1$s)</string>
+    <string name="failed_refused">refused (%1$s)</string>
+    <string name="failed_unreachable">unreachable (%1$s)</string>
+    <string name="failed_tls">TLS failed (%1$s)</string>
+    <string name="failed_broken">connection broken (%1$s)</string>
+
+    <!-- Typing on the TV -->
+    <string name="open_keyboard">Open keyboard</string>
+    <string name="back_to_remote">Back to the remote</string>
+    <string name="typing_hint">Type on the TV</string>
+
+    <!-- The sound of the TV's own remote -->
+    <string name="find_text">Plays a sound on the TV\'s own remote for 30 seconds, or until one of its keys is pressed.</string>
+    <string name="find_playing">Playing the sound: %1$d s left</string>
+    <string name="find_start">Play sound</string>
+    <string name="find_stop">Stop</string>
+
+    <string name="microphone_denied">Voice search needs the microphone. Allow it in the app\'s settings.</string>
+</resources>

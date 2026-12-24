@@ -1,0 +1,23 @@
+<!-- The eel and the remote of images/app_icon.png in one color, for themed icons. Drawn in that image's pixels. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.0606818"
+        android:scaleY="0.0606818"
+        android:translateX="19.5727"
+        android:translateY="15.2855">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M600,1005L868,575C885,548 911,535 935,541L1035,567C1074,577 1085,606 1064,643L812,1080C794,1112 768,1126 745,1119L620,1079C586,1068 578,1040 600,1005zM790,731a95,95 0,1 1 190,0a95,95 0,1 1 -190,0zM840,731a45,45 0,1 0 90,0a45,45 0,1 0 -90,0zM925,595a30,30 0,1 1 60,0a30,30 0,1 1 -60,0zM715,846a27,27 0,1 1 54,0a27,27 0,1 1 -54,0zM781,866a27,27 0,1 1 54,0a27,27 0,1 1 -54,0zM846,884a27,27 0,1 1 54,0a27,27 0,1 1 -54,0z" />
+        <!-- All but the remote and a gap around it -->
+        <clip-path android:pathData="M0,0H1254V1254H0zM610,1109L735,1149C774,1162 813,1141 840,1096L1092,659C1126,600 1108,553 1043,536L943,510C904,500 866,518 841,558L573,988C538,1045 552,1091 610,1109z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M385,152C455,152 505,172 555,203L770,336C845,380 925,410 970,438C1012,464 1040,488 1032,512C1027,531 1008,537 985,533L900,600L1062,648C1084,684 1096,724 1094,765C1090,820 1060,862 1015,892L640,1085C570,1125 505,1138 425,1136C270,1125 163,1030 162,930L162,370C165,240 255,152 385,152zM388,455L388,855C390,905 430,920 470,895L785,695C825,668 825,625 785,600L470,415C430,392 390,405 388,455zM905,474a27,27 0,1 0 54,0a27,27 0,1 0 -54,0z" />
+    </group>
+</vector>
