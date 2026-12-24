@@ -26,6 +26,11 @@ An Android phone app that is a remote for Android TV, Google TV and Fire TV. It 
 - Plays the sound of the TV's own remote, where the TV can
 - Portrait and landscape, light and dark
 
+## Donations
+[<img src="./assets/badges/buymeacoffee_badge.png"
+    alt="Buy me a coffee"
+    height="80">](https://buymeacoffee.com/edgan)
+
 ## Compatibility
 Android 7.0 or above on the phone, and one of these in the same network:
 - a TV or box with Android TV or Google TV, which has Google's Android TV Remote Service
