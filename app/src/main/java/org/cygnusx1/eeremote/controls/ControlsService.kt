@@ -33,7 +33,7 @@ import org.cygnusx1.eeremote.remote.Voice
  *
  * With the screen off nobody presses them, and the TV's pings would wake the phone every five seconds. So the connection ends
  * then, and comes back when the screen goes on. When it doesn't come back for a while, like away from home, the controls go
- * away. They return the next time the app connects.
+ * away. So they do when the user closes the app. They return the next time the app connects.
  */
 class ControlsService : Service() {
     private val app get() = application as RemoteApplication
@@ -65,6 +65,12 @@ class ControlsService : Service() {
             close()
         }
         return START_NOT_STICKY
+    }
+
+    /** The user closed the app, by swiping it out of the recent ones. Leaving it with Home or Back doesn't get here. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        close()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
