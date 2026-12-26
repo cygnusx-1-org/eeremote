@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,14 +38,31 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.cygnusx1.eeremote.R
 import org.cygnusx1.eeremote.protocol.FoundTv
+import org.cygnusx1.eeremote.protocol.TvKind
+import org.cygnusx1.eeremote.remote.KnownTv
 import org.cygnusx1.eeremote.remote.LanNetworks
 import org.cygnusx1.eeremote.remote.Link
 import org.cygnusx1.eeremote.remote.RemoteState
+import org.cygnusx1.eeremote.remote.TvStore
 
+/** A TV in the list. [found] is null for a paired one that isn't in the network now. */
+internal data class ListedTv(val name: String, val kind: TvKind, val found: FoundTv?)
+
+/** The TVs in the network and the paired ones, in an order that doesn't change when one of those comes or goes. */
+internal fun listTvs(found: List<FoundTv>, paired: Set<KnownTv>): List<ListedTv> {
+    val missing = paired - found.map { KnownTv(it.name, it.kind) }.toSet()
+    return (found.map { ListedTv(it.name, it.kind, it) } + missing.map { ListedTv(it.name, it.kind, found = null) })
+        .sortedWith(compareBy({ it.name.lowercase() }, { it.name }, { it.kind }))
+}
+
+/** The paired TVs are always in the list, and only dimmed while they aren't in the network. */
 @Composable
-fun ChooseTvScreen(state: RemoteState, networks: LanNetworks, onChoose: (FoundTv) -> Unit) {
+fun ChooseTvScreen(state: RemoteState, store: TvStore, networks: LanNetworks, onChoose: (FoundTv) -> Unit) {
     // Searches while this is on the screen, and no longer
-    val tvs by remember(networks) { networks.tvs() }.collectAsStateWithLifecycle(emptyList())
+    val found by remember(networks) { networks.tvs() }.collectAsStateWithLifecycle(emptyList())
+    // Pairing is done on the remote's screen, so there won't be more of them while this one is there
+    val paired = remember(store) { store.pairedTvs }
+    val tvs = remember(found, paired) { listTvs(found, paired) }
 
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp),
@@ -68,7 +86,7 @@ fun ChooseTvScreen(state: RemoteState, networks: LanNetworks, onChoose: (FoundTv
                 Spacer(Modifier.height(8.dp))
             }
         }
-        items(tvs, key = { "${it.kind} ${it.name}" }) { tv -> TvRow(tv, current = tv.isSameAs(state.tv), state, onChoose) }
+        items(tvs, key = { "${it.kind} ${it.name}" }) { tv -> TvRow(tv, state, onChoose) }
         item {
             Text(
                 stringResource(R.string.choose_help), Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium,
@@ -79,13 +97,22 @@ fun ChooseTvScreen(state: RemoteState, networks: LanNetworks, onChoose: (FoundTv
 }
 
 @Composable
-private fun TvRow(tv: FoundTv, current: Boolean, state: RemoteState, onChoose: (FoundTv) -> Unit) {
+private fun TvRow(tv: ListedTv, state: RemoteState, onChoose: (FoundTv) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val status = if (current) stringResource(if (state.connected) R.string.connected else R.string.connecting) else tv.host
-    Surface(color = if (current) colors.primaryContainer else colors.surfaceContainerHigh, shape = RowShape) {
+    val current = tv.name == state.tv?.name && tv.kind == state.tv.kind
+    // The connected one is there, whether the search has found it yet or not
+    val choice = tv.found ?: state.tv.takeIf { current && state.connected }
+    val status = when {
+        current -> stringResource(if (state.connected) R.string.connected else R.string.connecting)
+        else -> tv.found?.host ?: stringResource(R.string.choose_not_found)
+    }
+    Surface(
+        Modifier.alpha(if (choice != null) 1f else DISABLED_ALPHA), shape = RowShape,
+        color = if (current) colors.primaryContainer else colors.surfaceContainerHigh,
+    ) {
         Row(
-            Modifier.fillMaxWidth().clip(RowShape).clickable(role = Role.Button) { onChoose(tv) }.heightIn(min = 72.dp)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().clip(RowShape).clickable(enabled = choice != null, role = Role.Button) { choice?.let(onChoose) }
+                .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_tv), contentDescription = null, Modifier.size(24.dp))

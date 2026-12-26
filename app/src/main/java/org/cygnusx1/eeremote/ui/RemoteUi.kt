@@ -26,7 +26,7 @@ fun RemoteUi(controller: RemoteController, store: TvStore, networks: LanNetworks
         if (choosing || state.tv == null) {
             BackHandler(enabled = state.tv != null) { choosing = false }
             ChooseTvScreen(
-                state, networks,
+                state, store, networks,
                 onChoose = { tv ->
                     choosing = false
                     // The one that's already connected: back to its remote

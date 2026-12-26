@@ -36,6 +36,15 @@ class PreferencesTvStore(context: Context) : TvStore {
         get() = preferences.getBoolean(CONTROLS, true)
         set(value) = preferences.edit { putBoolean(CONTROLS, value) }
 
+    override val pairedTvs: Set<KnownTv>
+        get() = preferences.all.keys.mapNotNullTo(HashSet()) { key ->
+            when {
+                key.startsWith(CERTIFICATE) -> KnownTv(key.removePrefix(CERTIFICATE), TvKind.AndroidTv)
+                key.startsWith(FIRE_TV_TOKEN) -> KnownTv(key.removePrefix(FIRE_TV_TOKEN), TvKind.FireTv)
+                else -> null
+            }
+        }
+
     override fun pairingOf(tv: FoundTv): Paired? = when (tv.kind) {
         TvKind.AndroidTv -> certificate(CERTIFICATE + tv.name)?.let { Paired(it) }
         TvKind.FireTv -> preferences.getString(FIRE_TV_TOKEN + tv.name, null)?.let { token ->

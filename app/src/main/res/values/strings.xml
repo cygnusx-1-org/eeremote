@@ -39,6 +39,7 @@
     <!-- Choosing a TV -->
     <string name="choose_title">Choose a TV</string>
     <string name="choose_searching">Searching…</string>
+    <string name="choose_not_found">Not found yet</string>
     <string name="choose_help">The phone and the TV have to be in the same network. Any TV, box or stick with Android TV, Google TV or Fire TV works.</string>
     <string name="connected">Connected</string>
     <string name="connecting">Connecting…</string>
