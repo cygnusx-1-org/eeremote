@@ -39,7 +39,7 @@ android {
         // 37 would need the ACCESS_LOCAL_NETWORK permission, asked at run time, to reach the TV at all
         targetSdk = 36
         versionCode = 2
-        versionName = "0.1.1"
+        versionName = "0.1.2"
 
         // The content of the universal APK
         ndk {
